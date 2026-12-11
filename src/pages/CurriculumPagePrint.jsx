@@ -9,7 +9,7 @@ export default function CurriculumPagePrint() {
     const { works, stack, education, experience } = useAppContext();
 
     return (
-        <div className="h-[297mm] p-[8pt] relative bg-white text-black font-zalando font-stretch-[117.5%] text-[6pt] leading-[1.5] tracking-wide">
+        <div className="h-[297mm] p-[8pt] relative bg-white text-black font-zalando font-stretch-[117.5%] text-[6pt] leading-[1.5]">
 
             {/* pagina solo per generare il pdf: React 19 sposta il meta nell'<head>, e lo toglie quando si lascia la pagina. noindex = fuori dai motori di ricerca */}
             <meta name="robots" content="noindex, nofollow" />
@@ -18,13 +18,13 @@ export default function CurriculumPagePrint() {
             <div className="grid grid-cols-24">
 
                 <div className="col-span-24">
-                    <div className="flex gap-[8pt] justify-center uppercase">
+                    <div className="flex gap-[8pt] justify-center tracking-widest">
                         <div className="">odon.airoldi@gmail.com</div>
                         <div className="">+39 340 9900243</div>
                         <div className="">Lecco LC</div>
-                        <div className=""><Link to="https://www.linkedin.com/in/odon-airoldi/">linkedin.com/in/odon-airoldi</Link></div>
-                        <div className=""><Link to="https://github.com/odon-airoldi">github.com/odon-airoldi</Link></div>
-                        <div className=""><Link to="https://www.odon-airoldi.com">odon-airoldi.com</Link></div>
+                        <div className="font-[550] text-violet-600"><Link to="https://www.linkedin.com/in/odon-airoldi/">linkedin.com/in/odon-airoldi</Link></div>
+                        <div className="font-[550] text-violet-600"><Link to="https://github.com/odon-airoldi">github.com/odon-airoldi</Link></div>
+                        <div className="font-[550] text-violet-600"><Link to="https://www.odon-airoldi.com">odon-airoldi.com</Link></div>
                     </div>
                 </div>
 
@@ -75,7 +75,8 @@ export default function CurriculumPagePrint() {
                                             <li>{item.description}</li>
                                             {/* focus ora è una stringa, non più un array */}
                                             <li>{item.focus}</li>
-                                            <li>{item.year_start === item.year_end ? <span>{item.year_start}</span> : <span>{item.year_start} {item.year_end}</span>} <span>{item.location}</span></li>
+                                            <li>{item.year_start === item.year_end ? <span>{item.year_start}</span> : <span>{item.year_start} {item.year_end}</span>}</li>
+                                            <li><span>{item.location}</span></li>
                                         </ul>
                                     </li>
                                 ))
@@ -108,7 +109,7 @@ export default function CurriculumPagePrint() {
                 <div className="col-span-15 col-start-10">
 
                     <div className="mb-[24pt]">
-                        <p>
+                        <p className="tracking-widest">
                             Web developer con esperienza nello sviluppo front-end e competenze back-end consolidate attraverso progetti professionali. Progetto applicazioni web trasformando requisiti e design in interfacce concrete e funzionali. Il mio background nel graphic design orienta il mio approccio allo sviluppo, integrando la progettazione UX/UI nel processo di lavoro.
                         </p>
                     </div>
@@ -172,8 +173,8 @@ export default function CurriculumPagePrint() {
 
 
             {/* <img src={odonAiroldiCv} alt="Odon Airoldi" className="absolute left-[8pt] bottom-[8pt] w-5/24" /> */}
-            < div className="absolute right-[8pt] bottom-[8pt] text-[24pt] leading-[.8] font-medium uppercase" > <Link to="https://www.odon-airoldi.com">odon-airoldi.com</Link></div >
-            <footer className="absolute bottom-[8pt] left-[8pt] _[writing-mode:vertical-rl] _rotate-180 whitespace-nowrap uppercase text-[4pt] leading-none">
+            < div className="absolute left-1/2 -translate-x-1/2  bottom-[8pt] text-[24pt] leading-[.8] font-medium uppercase" > <Link to="https://www.odon-airoldi.com">odon-airoldi.com</Link></div >
+            <footer className="absolute bottom-[8pt] left-[8pt] [writing-mode:vertical-rl] rotate-180 whitespace-nowrap uppercase text-[4pt] leading-none">
                 Autorizzo il trattamento dei dati personali ai sensi del GDPR Reg. UE 2016/679
             </footer>
         </div >
