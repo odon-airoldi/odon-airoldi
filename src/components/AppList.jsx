@@ -116,7 +116,9 @@ export default function AppList({ list, groupBy }) {
                                         </li>
                                         : item.organization ?
                                             <Fragment key={index}>
-                                                {item.focus?.map((f) => <li key={f}>{f}</li>)}
+                                                {/* experience: roles (array); education: focus (stringa) */}
+                                                {item.roles?.map((role) => <li key={role}>{role}</li>)}
+                                                {item.focus && <li>{item.focus}</li>}
                                                 {["Boolean", "Isgmd", "Brera"].includes(item.organization) &&
                                                     <li>{item.description}</li>
                                                 }

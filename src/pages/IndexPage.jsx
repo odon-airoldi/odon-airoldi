@@ -1,11 +1,10 @@
 import { Link } from "react-router-dom"
-import { stack, education, experience } from "../data/data"
 import AppList from "../components/AppList"
 import { useAppContext } from "../contexts/AppContext"
 
 export default function IndexPage() {
 
-    const { works } = useAppContext();
+    const { works, stack, education, experience } = useAppContext();
 
     return (
 

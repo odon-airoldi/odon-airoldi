@@ -10,15 +10,28 @@ const AppContext = createContext();
 // componente Provider, riceve children (i componenti che avvolgerà)
 function AppProvider({ children }) {
 
-    // lavori presi dall'API: null finché la risposta non arriva
+    // liste prese dall'API: null finché la risposta non arriva
     const [works, setWorks] = useState(null);
+    const [stack, setStack] = useState(null);
+    const [experience, setExperience] = useState(null);
+    const [education, setEducation] = useState(null);
 
-    // chiede la lista dei lavori all'API e la salva nello stato.
+    // chiede le quattro liste all'API in parallelo e le salva nello stato.
+    // Promise.all aspetta tutte le risposte: le liste arrivano insieme, in un solo render
+    // (AppLayout riavvia le animazioni quando cambia works, così copre anche le altre).
     // axios converte già il JSON (res.data) e manda nel catch anche le risposte 404/500
-    async function getWorks() {
+    async function getData() {
         try {
-            const res = await api.get("/api/works");
-            setWorks(res.data);
+            const [worksRes, stackRes, experienceRes, educationRes] = await Promise.all([
+                api.get("/api/works"),
+                api.get("/api/stack"),
+                api.get("/api/experience"),
+                api.get("/api/education")
+            ]);
+            setWorks(worksRes.data);
+            setStack(stackRes.data);
+            setExperience(experienceRes.data);
+            setEducation(educationRes.data);
         } catch (error) {
             console.error(error);
         }
@@ -38,7 +51,7 @@ function AppProvider({ children }) {
     // [] = eseguito una sola volta, al primo render.
     // In sviluppo StrictMode lo esegue due volte (due richieste nella scheda Network): online una sola
     useEffect(() => {
-        getWorks();
+        getData();
         getWeather();
     }, []);
 
@@ -47,8 +60,11 @@ function AppProvider({ children }) {
         <AppContext.Provider
             value={{
                 // qui vanno i dati/funzioni condivisi
-                // lavori dall'API, letti dalle pagine con useAppContext()
+                // liste dall'API, lette dalle pagine con useAppContext()
                 works,
+                stack,
+                experience,
+                education,
                 // meteo, letto dal menu nell'header
                 dataWeather
             }}
