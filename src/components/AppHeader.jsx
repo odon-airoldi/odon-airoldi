@@ -138,8 +138,8 @@ export default function AppHeader() {
             <header className="p-2 h-[calc(50svh-var(--geo-height)/2)]">
                 <div className="text-[6vw] lg:text-[4vw] leading-[.8] font-[450] tracking-tighter uppercase">
                     <h1 className="alive overflow-hidden"><span className="word-reveal inline-block">Odon</span> <span className="word-reveal inline-block">Airoldi</span></h1>
-                    <h2 className="alive overflow-hidden"><span className="word-reveal inline-block">Full stack</span> <span className="word-reveal inline-block">developer</span></h2>
-                    <h3 className="alive overflow-hidden"><span className="word-reveal inline-block">UX/UI</span> <span className="word-reveal inline-block">oriented</span></h3>
+                    {/* <h2 className="alive overflow-hidden"><span className="word-reveal inline-block">Full stack</span> <span className="word-reveal inline-block">developer</span></h2>
+                    <h3 className="alive overflow-hidden"><span className="word-reveal inline-block">UX/UI</span> <span className="word-reveal inline-block">oriented</span></h3> */}
                 </div>
             </header>
 
@@ -149,16 +149,16 @@ export default function AppHeader() {
                 Gradiente: pieno fino a metà, zinc-950 al 70% di opacità all'80% (dove finisce il
                 menu agganciato), poi trasparente */}
             <div ref={geoRef} className="sticky top-0 z-10 h-(--geo-height)">
-                <div className="grid grid-cols-3 gap-2 bg-zinc-950 p-2">
-                    <div className={geoBoxClass}>
+                <div className="grid grid-cols-3 gap-2 p-2">
+                    {/* <div className={geoBoxClass}>
                         <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-0 top-0/4 geo-1-left"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] left-0 top-1/4 geo-1-left"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-0 top-2/4 geo-1-left"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-8/16 top-1/4"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] right-0 top-2/4"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-8/16 top-3/4"></div>
-                    </div>
-                    <div className={geoBoxClass}>
+                    </div> */}
+                    <div className={`${geoBoxClass} col-start-2`}>
                         <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-0 top-1/4"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] left-0 top-1/2"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-0 top-3/4"></div>
@@ -168,14 +168,14 @@ export default function AppHeader() {
                         <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] right-0 top-1/2"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-12/16 top-3/4"></div>
                     </div>
-                    <div className={geoBoxClass}>
+                    {/* <div className={geoBoxClass}>
                         <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-4/16 top-0/4 geo-3-center"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-4/16 top-2/4 geo-3-center"></div>
                         <div className="bg-zinc-200 absolute h-2/4 w-[25cqh] left-0 top-2/4"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-0/16 top-1/4"></div>
                         <div className="bg-zinc-200 absolute h-2/4 w-[25cqh] right-0 top-2/4"></div>
                         <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-12/16 top-1/4"></div>
-                    </div>
+                    </div> */}
                 </div>
             </div>
 
@@ -184,7 +184,7 @@ export default function AppHeader() {
                 Mobile: 3 colonne uguali, voci a sinistra, al centro e a destra (justify-self),
                 così non si spostano quando cambia il testo; da md la griglia a 12 colonne. Stile del testo qui, ereditato dalle voci. [&_button]:uppercase: il reset di
                 Tailwind mette text-transform: none sui button, che quindi non lo ereditano */}
-            <nav ref={navRef} className="sticky z-10 top-[calc(var(--geo-height)-var(--geo-box)*var(--squash)/2)] mt-[calc(50svh-var(--geo-height)/2-1lh-0.5rem)] px-2 pb-2 grid grid-cols-3 md:grid-cols-12 font-stretch-[125%] text-xs sm:text-sm lg:text-lg font-medium leading-none tracking-wide uppercase [&_button]:uppercase bg-zinc-950">
+            <nav ref={navRef} className="sticky z-10 top-[calc(var(--geo-height)-var(--geo-box)*var(--squash)/2)] mt-[calc(50svh-var(--geo-height)/2-1lh-0.5rem)] px-2 pb-2 grid grid-cols-3 md:grid-cols-12 font-stretch-[125%] text-xs sm:text-sm lg:text-lg font-medium leading-none tracking-wide uppercase [&_button]:uppercase">
 
                 <div className="md:col-span-4 max-md:hidden">
                     <div className="alive overflow-hidden">

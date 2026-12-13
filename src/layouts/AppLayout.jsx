@@ -7,6 +7,7 @@ import { setReveal, toReveal } from "../utils/gsap"
 
 import AppHeader from "../components/AppHeader";
 import AppFooter from "../components/AppFooter";
+import AppBackground from "../components/AppBackground";
 
 gsap.registerPlugin(useGSAP);
 
@@ -35,8 +36,11 @@ export default function AppLayout() {
     }, { scope: layoutRef, dependencies: [pathname, works] });
 
     return (
-        <div ref={layoutRef} className="bg-zinc-950 text-zinc-200 font-zalando font-stretch-[117.5%] relative min-h-svh">
+        // isolate: il canvas con -z-10 resta dentro il layout, sopra al suo bg-zinc-950
+        // (che fa da riserva se WebGL non è disponibile) e sotto al contenuto
+        <div ref={layoutRef} className="bg-zinc-950 text-zinc-200 font-zalando font-stretch-[117.5%] relative isolate min-h-svh">
 
+            <AppBackground />
             <AppHeader />
             <div className="overflow-hidden px-2">
                 <Outlet />
