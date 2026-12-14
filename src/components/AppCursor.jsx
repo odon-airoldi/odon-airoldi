@@ -16,7 +16,7 @@ const VIOLET = [124 / 255, 58 / 255, 237 / 255]
 // luminosità del lato in luce (le sfere piccole usano 0.7; qui meno, per tenere il viola)
 const BRIGHT = 0.3
 // sfumatura del bordo, come le sfere piccole
-const SOFT = 0.2
+const SOFT = 0.4
 const FPS = 24
 // ritardo: quanto in fretta la sfera raggiunge il mouse (più alto = più vicina)
 const FOLLOW = 8

@@ -9,12 +9,19 @@ export const SPHERE_RADIUS = 0.42
 // (ognuna ha poi la sua velocità, un po' diversa)
 export const SMALL_LABELS = ["Core stack", "Selected works", "Education", "Experience"]
 export const SMALL_SIZE = 0.11
+// due sfere gemelle per voce, sullo stesso anello in posizioni opposte: quando una è
+// dietro (e non si può catturare), l'altra è davanti
+export const SMALL_COUNT = SMALL_LABELS.length * 2
 const SMALL_PERIOD = 60
 // inclinazione della vista: la sfera grande si guarda un po' dall'alto (radianti),
 // così gli anelli orizzontali si vedono come ellissi e non come linee piatte
 const VIEW = 0.3
 // distanza tra gli anelli (radianti di latitudine)
 const RING_GAP = 0.35
+// prospettiva: distanza dell'occhio dal centro della sfera grande, in raggi della sfera.
+// Ogni punto a profondità z si vede in scala D / (D - z): più vicino = più grande e più
+// lontano dal centro. Più basso = prospettiva più forte
+const PERSPECTIVE = 4
 
 // stato condiviso tra AppBackground (lo scrive a ogni fotogramma) e AppCursor (lo legge):
 // sphere = sfera piccola catturata dal puntatore (o null), vedi capturedSphere;
@@ -73,11 +80,11 @@ export function lightDir() {
 }
 
 // opacità secondo la profondità: piena per tutta la metà davanti, cala man mano che
-// si va oltre la metà posteriore (z < 0), fino quasi a sparire dietro
+// si va oltre la metà posteriore (z < 0), fino al 20% dietro
 function depthFade(z) {
     const k = Math.min(Math.max((z + 0.7) / 0.7, 0), 1)
     const s = k * k * (3 - 2 * k) // smoothstep
-    return 0.08 + (1 - 0.08) * s
+    return 0.2 + (1 - 0.2) * s
 }
 
 // posizione delle sfere piccole intorno al centro (cx, cy) in pixel CSS.
@@ -86,12 +93,15 @@ function depthFade(z) {
 // (y verso il basso, come nella pagina). Ognuna gira da sinistra a destra su un anello
 // orizzontale alla sua latitudine, come i paralleli di un globo, sulla superficie della
 // sfera grande di raggio R. Restituisce x, y, raggio r, profondità z (1 davanti, -1
-// dietro) e opacità fade
+// dietro) e opacità fade.
+// Per ogni voce le due gemelle: stesso anello e stesso orologio (times ha un valore
+// per voce), mezzo giro di distanza. id = posizione nella lista (voce * 2 + gemella),
+// index = numero della voce
 export function smallSpheres(times, cx, cy, R) {
     const count = SMALL_LABELS.length
-    return SMALL_LABELS.map((label, i) => {
+    return SMALL_LABELS.flatMap((label, i) => [0, 1].map((twin) => {
         const speed = 1 + i * 0.17
-        const a = times[i] / SMALL_PERIOD * Math.PI * 2 * speed + i * 2.4
+        const a = times[i] / SMALL_PERIOD * Math.PI * 2 * speed + i * 2.4 + twin * Math.PI
         const lat = (i - (count - 1) / 2) * RING_GAP
         // punto sull'anello (y verso l'alto), poi la vista dall'alto
         const vx = Math.cos(lat) * Math.cos(a)
@@ -99,13 +109,19 @@ export function smallSpheres(times, cx, cy, R) {
         const vz = Math.cos(lat) * Math.sin(a)
         const y = vy * Math.cos(VIEW) - vz * Math.sin(VIEW)
         const z = vy * Math.sin(VIEW) + vz * Math.cos(VIEW)
+        // prospettiva vera: posizione e grandezza divise per la distanza dall'occhio.
+        // La posizione è normalizzata su z = 0 (ai lati le sfere toccano il bordo della
+        // grande), il raggio su z = 1 (davanti grandi come SMALL_SIZE)
+        const scale = PERSPECTIVE / (PERSPECTIVE - z)
         return {
             label,
-            x: cx + vx * R,
-            y: cy - y * R, // nella pagina la y va verso il basso
-            r: R * SMALL_SIZE * (0.75 + 0.25 * (z * 0.5 + 0.5)),
+            index: i,
+            id: i * 2 + twin,
+            x: cx + vx * R * scale,
+            y: cy - y * R * scale, // nella pagina la y va verso il basso
+            r: R * SMALL_SIZE * scale * (PERSPECTIVE - 1) / PERSPECTIVE,
             z,
             fade: depthFade(z),
         }
-    })
+    }))
 }

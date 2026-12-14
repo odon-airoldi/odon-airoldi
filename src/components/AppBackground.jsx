@@ -1,5 +1,8 @@
-import { useEffect, useRef } from "react"
-import { CHASE_RADIUS, CHASE_SCALE, CHASE_SPEED, SMALL_LABELS, bigRadius, capturedSphere, hover, lightDir, smallSpheres } from "../utils/spheres"
+import { useEffect, useRef, useState } from "react"
+import AppList from "./AppList"
+import { revealIn } from "../utils/gsap"
+import { useAppContext } from "../contexts/AppContext"
+import { CHASE_RADIUS, CHASE_SCALE, CHASE_SPEED, SMALL_COUNT, SMALL_LABELS, bigRadius, capturedSphere, hover, lightDir, smallSpheres } from "../utils/spheres"
 
 // sfondo grigio con grana da pellicola e una grande sfera sfumata dietro al logo,
 // disegnato in WebGL su un canvas fisso dietro alla pagina (ispirato a skylrk.com).
@@ -16,6 +19,9 @@ const SPHERE = [63 / 255, 63 / 255, 70 / 255]
 // velocità con cui la sfera catturata passa all'inseguimento e torna indietro
 // (colore, grandezza e distanza dal centro; più alto = più rapido)
 const TINT_SPEED = 8
+// clic su una sfera: durata del passaggio (secondi) in cui lei va al centro e diventa
+// la sfera grande, come uno zoom: il resto cresce con lei e (mantenendo le distanze) esce dallo schermo
+const SELECT_DURATION = 2.5
 
 // vertex shader: due triangoli che coprono tutto lo schermo; passa al fragment
 // shader la posizione da 0 a 1 (vUv)
@@ -30,7 +36,7 @@ void main() {
 // fragment shader: calcola il colore di ogni pixel
 const fragmentShader = `
 precision highp float;
-#define SMALL_COUNT ${SMALL_LABELS.length}
+#define SMALL_COUNT ${SMALL_COUNT}
 uniform vec2 uRes;     // dimensioni del canvas in pixel reali
 uniform float uFrame;  // fotogramma della grana in movimento
 uniform vec3 uBg;      // colore di fondo
@@ -42,6 +48,14 @@ uniform vec3 uLight;   // direzione verso la luce (3D), uguale per tutte le sfer
 uniform vec4 uSmall[SMALL_COUNT];
 // quanto ogni sfera piccola è bianca (0 = grigia, 1 = bianca): quella catturata
 uniform float uTint[SMALL_COUNT];
+uniform float uBigAmount; // presenza della sfera grande (si dissolve quando se ne sceglie una)
+// sfera scelta col clic: x, y, raggio (pixel reali), avanzamento (0 = piccola, 1 = come la grande)
+uniform vec4 uSel;
+// sfera scelta: quanto è ancora bianca, opacità di partenza
+uniform vec2 uSelLook;
+// livello: 0 = fondo, sfera grande e sfere dietro al logo (opaco);
+// 1 = sfere davanti al logo, su un canvas trasparente sopra l'header
+uniform float uLayer;
 varying vec2 vUv;
 
 // numero pseudo-casuale da 0 a 1, sempre uguale per lo stesso punto
@@ -63,6 +77,7 @@ float hash(vec2 p) {
 // (frazione del raggio: più basso = più sfumata), shade = quanto il lato in ombra
 // resta visibile (0 = si scioglie nel fondo, 1 = colore della sfera scurito)
 vec3 sphere(vec3 bg, vec2 p, vec2 c, float r, vec3 light, vec3 core, float bright, float amount, float soft, float shade) {
+    if (r <= 0.0) return bg;   // sfera assente (es. disegnata nell'altro livello)
     vec2 d = (p - c) / r;   // 1 = bordo della sfera
     float n = length(d);
 
@@ -87,22 +102,12 @@ vec3 sphere(vec3 bg, vec2 p, vec2 c, float r, vec3 light, vec3 core, float brigh
 
 // sfumatura del bordo delle sfere piccole: più larga che sulla grande (0.7), perché
 // su un raggio piccolo la stessa proporzione sarebbe di pochi pixel e sembrerebbe netta
-#define SMALL_SOFT 0.2
+#define SMALL_SOFT 0.4
 // luminosità del lato in luce delle sfere piccole
 #define SMALL_BRIGHT 0.7
 
 void main() {
     vec2 p = vUv * uRes;
-
-    // sfera grande dietro al logo
-    vec3 col = sphere(uBg, p, uCenter, uRadius, uLight, uCore, 0.25, 1.0, 0.7, 0.0);
-
-    // sfere piccole sugli anelli intorno alla sfera grande
-    // quella catturata dal puntatore passa al bianco
-    for (int i = 0; i < SMALL_COUNT; i++) {
-        vec3 core = mix(uCore, vec3(1.0), uTint[i]);
-        col = sphere(col, p, uSmall[i].xy, uSmall[i].z, uLight, core, SMALL_BRIGHT, uSmall[i].w, SMALL_SOFT, 1.0);
-    }
 
     vec2 px = floor(vUv * uRes);   // il pixel
     vec2 cell = floor(px / 2.0);   // la cella 2x2 che lo contiene: grana più grossa
@@ -112,8 +117,43 @@ void main() {
 
     // grana in movimento: lo stesso calcolo spostato a ogni fotogramma
     float moving = (hash(px + uFrame) + hash(cell + uFrame * 1.7)) * 0.5 - 0.5;
+    float grain = still * 0.08 + moving * 0.07;
 
-    gl_FragColor = vec4(col + still * 0.08 + moving * 0.07, 1.0);
+    // livello davanti: solo le sfere piccole, su fondo trasparente. Colore premoltiplicato
+    // (partendo dal nero, sphere() dà già colore × copertura) e copertura accumulata
+    if (uLayer > 0.5) {
+        vec3 acc = vec3(0.0);
+        float alpha = 0.0;
+        for (int i = 0; i < SMALL_COUNT; i++) {
+            vec3 core = mix(uCore, vec3(1.0), uTint[i]);
+            acc = sphere(acc, p, uSmall[i].xy, uSmall[i].z, uLight, core, SMALL_BRIGHT, uSmall[i].w, SMALL_SOFT, 1.0);
+            float a = uSmall[i].z > 0.0 ? smoothstep(1.0, SMALL_SOFT, length(p - uSmall[i].xy) / uSmall[i].z) * uSmall[i].w : 0.0;
+            alpha = alpha * (1.0 - a) + a;
+        }
+        gl_FragColor = vec4(acc + grain * alpha, alpha);
+        return;
+    }
+
+    // sfera grande dietro al logo
+    vec3 col = sphere(uBg, p, uCenter, uRadius, uLight, uCore, 0.25, uBigAmount, 0.7, 0.0);
+
+    // sfere piccole sugli anelli intorno alla sfera grande
+    // quella catturata dal puntatore passa al bianco
+    for (int i = 0; i < SMALL_COUNT; i++) {
+        vec3 core = mix(uCore, vec3(1.0), uTint[i]);
+        col = sphere(col, p, uSmall[i].xy, uSmall[i].z, uLight, core, SMALL_BRIGHT, uSmall[i].w, SMALL_SOFT, 1.0);
+    }
+
+    // sfera scelta col clic, davanti a tutte: passa dall'aspetto delle piccole a
+    // quello della grande (colore, luce, sfumatura del bordo). Il lato in ombra resta
+    // visibile come sulle piccole (shade 1), così non si perde nella sfera grande dietro
+    if (uSel.z > 0.0) {
+        float t = uSel.w;
+        vec3 core = mix(mix(uCore, vec3(1.0), uSelLook.x), uCore, t);
+        col = sphere(col, p, uSel.xy, uSel.z, uLight, core, mix(SMALL_BRIGHT, 0.25, t), mix(uSelLook.y, 1.0, t), mix(SMALL_SOFT, 0.7, t), 1.0);
+    }
+
+    gl_FragColor = vec4(col + grain, 1.0);
 }`
 
 // fotogrammi al secondo della grana: bassi come una pellicola, e meno lavoro per la GPU
@@ -122,58 +162,107 @@ const FPS = 24
 export default function AppBackground() {
 
     const canvasRef = useRef(null)
+    // canvas trasparente sopra al logo, per le sfere nella metà davanti dell'orbita
+    const frontRef = useRef(null)
     // voce della sfera sotto il puntatore
     const labelRef = useRef(null)
+    // voce della sfera scelta col clic, con la sua lista, al centro della sfera
+    const panelRef = useRef(null)
+    // indice della voce mostrata (null = nessuna): compare a passaggio finito
+    const [openIndex, setOpenIndex] = useState(null)
+    const { stack, works, education, experience } = useAppContext()
+    // liste nell'ordine di SMALL_LABELS, raggruppate come in IndexPage
+    const lists = [
+        { list: stack, groupBy: "type" },
+        { list: works, groupBy: "type" },
+        { list: education, groupBy: "organization" },
+        { list: experience, groupBy: "organization" },
+    ]
+
+    // titolo e lista compaiono con le stesse animazioni della pagina (revealIn in utils/gsap)
+    useEffect(() => {
+        if (openIndex === null) return
+        const tl = revealIn(panelRef.current)
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) tl.progress(1)
+        return () => tl.kill()
+    }, [openIndex])
 
     useEffect(() => {
         const canvas = canvasRef.current
-        const gl = canvas.getContext("webgl")
-        if (!gl) return
 
-        // compila i due shader e li unisce in un programma
-        function compile(type, source) {
-            const shader = gl.createShader(type)
-            gl.shaderSource(shader, source)
-            gl.compileShader(shader)
-            return shader
+        // prepara un canvas: compila gli shader, crea il programma e i due triangoli.
+        // Lo stesso shader disegna i due livelli (uLayer). Ritorna null senza WebGL
+        function createLayer(target, layer) {
+            const gl = target.getContext("webgl")
+            if (!gl) return null
+            const compile = (type, source) => {
+                const shader = gl.createShader(type)
+                gl.shaderSource(shader, source)
+                gl.compileShader(shader)
+                return shader
+            }
+            const vs = compile(gl.VERTEX_SHADER, vertexShader)
+            const fs = compile(gl.FRAGMENT_SHADER, fragmentShader)
+            const program = gl.createProgram()
+            gl.attachShader(program, vs)
+            gl.attachShader(program, fs)
+            gl.linkProgram(program)
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+                console.error(gl.getProgramInfoLog(program))
+                return null
+            }
+            gl.useProgram(program)
+
+            // i 6 vertici dei due triangoli (coordinate da -1 a 1 = tutto il canvas)
+            const buffer = gl.createBuffer()
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW)
+            const aPos = gl.getAttribLocation(program, "aPos")
+            gl.enableVertexAttribArray(aPos)
+            gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
+
+            // posizioni delle uniform, lette una volta e tenute per nome
+            const locs = {}
+            const u = (name) => locs[name] ??= gl.getUniformLocation(program, name)
+            gl.uniform1f(u("uLayer"), layer)
+            gl.uniform3f(u("uBg"), ...BG)
+            gl.uniform3f(u("uCore"), ...SPHERE)
+
+            const dispose = () => {
+                gl.deleteBuffer(buffer)
+                gl.deleteProgram(program)
+                gl.deleteShader(vs)
+                gl.deleteShader(fs)
+            }
+            return { gl, canvas: target, u, layer, dispose }
         }
-        const vs = compile(gl.VERTEX_SHADER, vertexShader)
-        const fs = compile(gl.FRAGMENT_SHADER, fragmentShader)
-        const program = gl.createProgram()
-        gl.attachShader(program, vs)
-        gl.attachShader(program, fs)
-        gl.linkProgram(program)
-        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-            console.error(gl.getProgramInfoLog(program))
-            return
-        }
-        gl.useProgram(program)
 
-        // i 6 vertici dei due triangoli (coordinate da -1 a 1 = tutto il canvas)
-        const buffer = gl.createBuffer()
-        gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW)
-        const aPos = gl.getAttribLocation(program, "aPos")
-        gl.enableVertexAttribArray(aPos)
-        gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
+        const back = createLayer(canvas, 0)
+        if (!back) return
+        // il livello davanti è facoltativo: senza, tutte le sfere restano dietro al logo
+        const front = createLayer(frontRef.current, 1)
+        const layers = front ? [back, front] : [back]
+        // stessa uniform su tutti e due i livelli
+        const setAll = (method, name, ...args) => layers.forEach(({ gl, u }) => gl[method](u(name), ...args))
 
-        const uRes = gl.getUniformLocation(program, "uRes")
-        const uFrame = gl.getUniformLocation(program, "uFrame")
-        const uCenter = gl.getUniformLocation(program, "uCenter")
-        const uRadius = gl.getUniformLocation(program, "uRadius")
-        const uLight = gl.getUniformLocation(program, "uLight")
-        const uSmall = gl.getUniformLocation(program, "uSmall")
-        const smallData = new Float32Array(SMALL_LABELS.length * 4)
-        const uTint = gl.getUniformLocation(program, "uTint")
+        // dati delle sfere piccole per ogni livello: una sfera sta in uno solo dei due
+        // (nell'altro ha raggio 0)
+        const smallBack = new Float32Array(SMALL_COUNT * 4)
+        const smallFront = new Float32Array(SMALL_COUNT * 4)
+        // sfera scelta col clic ({ id, index }) e avanzamento del passaggio da 0 a 1;
+        // con un nuovo clic (o Esc) il passaggio torna indietro e poi selected si azzera
+        let selected = null
+        // indice della voce mostrata, per aggiornare lo stato di React solo quando cambia
+        let shown = null
+        let selectTarget = 0
+        let progress = 0
         // inseguimento di ogni sfera piccola, da 0 a 1: va verso 1 quando è catturata
         // e torna a 0 quando il puntatore la lascia. Regola insieme colore (bianco),
         // grandezza e distanza dal centro del cerchio
-        const tints = new Float32Array(SMALL_LABELS.length)
+        const tints = new Float32Array(SMALL_COUNT)
         // angolo della sfera catturata sul cerchio dell'inseguimento
         let chaseAngle = 0
         let captured = null
-        gl.uniform3f(gl.getUniformLocation(program, "uBg"), ...BG)
-        gl.uniform3f(gl.getUniformLocation(program, "uCore"), ...SPHERE)
 
         let frame = 0
         let time = 0
@@ -188,6 +277,21 @@ export default function AppBackground() {
         window.addEventListener("pointermove", onPointerMove)
         document.documentElement.addEventListener("pointerleave", onPointerLeave)
 
+        // clic su una sfera catturata: la sceglie; clic ovunque (o Esc) con una sfera
+        // scelta: torna indietro
+        const onClick = (e) => {
+            // i clic dentro la lista (es. aprire un lavoro) non chiudono la sfera
+            if (panelRef.current?.contains(e.target)) return
+            if (selected && selectTarget === 1) selectTarget = 0
+            else if (!selected && hover.sphere) {
+                selected = { id: hover.sphere.id, index: hover.sphere.index }
+                selectTarget = 1
+            }
+        }
+        const onKeyDown = (e) => { if (e.key === "Escape" && selected) selectTarget = 0 }
+        window.addEventListener("click", onClick)
+        window.addEventListener("keydown", onKeyDown)
+
         function draw() {
             // centro della sfera = centro del logo, letto a ogni disegno perché il logo
             // si sposta con lo scroll. Calcoli in pixel CSS (y verso il basso);
@@ -199,41 +303,88 @@ export default function AppBackground() {
             const cx = rect ? rect.left + rect.width / 2 : canvas.clientWidth / 2
             const cy = rect ? rect.top + rect.height / 2 : h / 2
             const R = bigRadius()
-
-            gl.uniform2f(uCenter, cx * dpr, (h - cy) * dpr)
-            gl.uniform1f(uRadius, R * dpr)
-            gl.uniform3f(uLight, ...lightDir())
+            // passaggio della sfera scelta, rallentato all'inizio e alla fine
+            const e = progress * progress * (3 - 2 * progress)
+            const { gl } = back
+            const u = back.u
+            setAll("uniform3f", "uLight", ...lightDir())
 
             // posizioni sulle orbite; la catturata in più si sposta sul cerchio
             // dell'inseguimento e si rimpicciolisce, in proporzione a tints
-            const spheres = smallSpheres(sphereTimes, cx, cy, R)
-            spheres.forEach((sphere, i) => {
+            // orbit = posizioni sulle orbite, senza inseguimento: servono alla cattura e
+            // ad AppCursor, che gira intorno al punto in cui la sfera si è fermata
+            const orbit = smallSpheres(sphereTimes, cx, cy, R)
+            const spheres = orbit.map((sphere, i) => {
                 const t = tints[i]
-                const x = sphere.x + Math.cos(chaseAngle) * sphere.r * CHASE_RADIUS * t
-                const y = sphere.y + Math.sin(chaseAngle) * sphere.r * CHASE_RADIUS * t
-                const r = sphere.r * (1 - (1 - CHASE_SCALE) * t)
-                smallData.set([x * dpr, (h - y) * dpr, r * dpr, sphere.fade], i * 4)
+                return {
+                    ...sphere,
+                    x: sphere.x + Math.cos(chaseAngle) * sphere.r * CHASE_RADIUS * t,
+                    y: sphere.y + Math.sin(chaseAngle) * sphere.r * CHASE_RADIUS * t,
+                    r: sphere.r * (1 - (1 - CHASE_SCALE) * t),
+                }
             })
-            gl.uniform4fv(uSmall, smallData)
-            gl.uniform1fv(uTint, tints)
 
-            gl.uniform1f(uFrame, frame)
-            gl.drawArrays(gl.TRIANGLES, 0, 6)
+            // sfera scelta: dal suo posto va al centro e cresce fino al raggio della grande.
+            // Come uno zoom della camera su di lei: tutta la scena cresce nella stessa
+            // proporzione (grow) intorno alla scelta, mantenendo le distanze, così sfera
+            // grande e altre piccole escono dallo schermo e resta in primo piano solo lei
+            const sel = selected && spheres[selected.id]
+            const selR = sel ? sel.r + (R - sel.r) * e : 0
+            const grow = sel ? selR / sel.r : 1
+            // dove va la scelta (dal suo posto al centro) e dove finisce ogni altro punto
+            const fx = sel ? sel.x + (cx - sel.x) * e : cx
+            const fy = sel ? sel.y + (cy - sel.y) * e : cy
+            const zoomX = (x) => sel ? fx + (x - sel.x) * grow : x
+            const zoomY = (y) => sel ? fy + (y - sel.y) * grow : y
 
-            showLabel(spheres)
+            gl.uniform2f(u("uCenter"), zoomX(cx) * dpr, (h - zoomY(cy)) * dpr)
+            gl.uniform1f(u("uRadius"), R * grow * dpr)
+            gl.uniform1f(u("uBigAmount"), 1)
+
+            gl.uniform4f(u("uSel"), 0, 0, 0, 0)
+            if (sel) {
+                // la scelta sta dietro al logo: alla fine diventa la sfera grande
+                gl.uniform4f(u("uSel"), fx * dpr, (h - fy) * dpr, selR * dpr, e)
+                gl.uniform2f(u("uSelLook"), tints[sel.id], sel.fade)
+            }
+            smallBack.fill(0)
+            smallFront.fill(0)
+            spheres.forEach((sphere, i) => {
+                if (selected?.id === i) return
+                // metà davanti dell'orbita: sopra al logo; dietro (o con una sfera
+                // scelta) sotto al logo
+                const inFront = front && !selected && sphere.z >= 0
+                ;(inFront ? smallFront : smallBack).set([zoomX(sphere.x) * dpr, (h - zoomY(sphere.y)) * dpr, sphere.r * grow * dpr, sphere.fade], i * 4)
+            })
+            gl.uniform4fv(u("uSmall"), smallBack)
+            if (front) front.gl.uniform4fv(front.u("uSmall"), smallFront)
+            setAll("uniform1fv", "uTint", tints)
+
+            // lista della voce scelta: centrata sulla sfera, larga quanto metà del diametro
+            const panel = panelRef.current
+            if (panel) {
+                panel.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, -50%)`
+                panel.style.width = `${(R * 1.1).toFixed(0)}px`
+            }
+
+            setAll("uniform1f", "uFrame", frame)
+            layers.forEach(({ gl }) => gl.drawArrays(gl.TRIANGLES, 0, 6))
+
+            showLabel(orbit)
         }
 
         // voce: compare accanto alla sfera catturata dal puntatore (entro l'area della
         // calamita, vedi utils/spheres.js)
         function showLabel(spheres) {
             const label = labelRef.current
-            const hit = pointer && capturedSphere(pointer, spheres)
+            // con una sfera scelta niente cattura: il puntatore torna libero
+            const hit = !selected && pointer && capturedSphere(pointer, spheres)
             // appena catturata, la sfera parte dal lato opposto al puntatore, che arriva
             // dal suo lato: così l'inseguimento comincia senza scatti
-            if (hit && hit.label !== captured) {
+            if (hit && hit.id !== captured) {
                 chaseAngle = Math.atan2(hit.y - pointer.y, hit.x - pointer.x)
             }
-            captured = hit ? hit.label : null
+            captured = hit ? hit.id : null
             // la condivide con AppCursor, che gira sullo stesso cerchio all'opposto
             hover.sphere = hit || null
             hover.angle = chaseAngle
@@ -250,10 +401,12 @@ export default function AppBackground() {
         // adatta il canvas alla finestra in pixel reali (max 2x sugli schermi retina)
         function resize() {
             const dpr = Math.min(window.devicePixelRatio || 1, 2)
-            canvas.width = Math.floor(canvas.clientWidth * dpr)
-            canvas.height = Math.floor(canvas.clientHeight * dpr)
-            gl.viewport(0, 0, canvas.width, canvas.height)
-            gl.uniform2f(uRes, canvas.width, canvas.height)
+            layers.forEach(({ gl, canvas: c, u }) => {
+                c.width = Math.floor(c.clientWidth * dpr)
+                c.height = Math.floor(c.clientHeight * dpr)
+                gl.viewport(0, 0, c.width, c.height)
+                gl.uniform2f(u("uRes"), c.width, c.height)
+            })
             draw()
         }
         resize()
@@ -271,20 +424,35 @@ export default function AppBackground() {
                 const dt = now / 1000 - time
                 // passaggio di colore: la stessa frazione al secondo a 60 o 120 fps
                 const k = 1 - Math.exp(-TINT_SPEED * Math.min(dt, 0.1))
+                // orologio per voce: se una gemella è catturata si fermano entrambe,
+                // così restano opposte; il bianco invece solo sulla catturata
                 SMALL_LABELS.forEach((label, i) => {
-                    const hovered = hover.sphere?.label === label
-                    if (!hovered) sphereTimes[i] += dt
-                    tints[i] += ((hovered ? 1 : 0) - tints[i]) * k
+                    if (hover.sphere?.index !== i && selected?.index !== i) sphereTimes[i] += dt
+                })
+                tints.forEach((tint, id) => {
+                    tints[id] += ((hover.sphere?.id === id ? 1 : 0) - tint) * k
                 })
                 // il cerchio dell'inseguimento gira solo mentre una sfera è catturata
                 if (hover.sphere) chaseAngle += dt * CHASE_SPEED * Math.PI * 2
+                // passaggio della sfera scelta verso il centro (o di ritorno)
+                const step = Math.min(dt, 0.1) / SELECT_DURATION
+                progress = selectTarget ? Math.min(progress + step, 1) : Math.max(progress - step, 0)
                 // secondi dal caricamento della pagina: lo stesso orologio di AppCursor,
                 // così la luce sulle sfere e sul puntatore è la stessa
                 time = now / 1000
                 frame = Math.floor(time * FPS) % 1000
             }
             if (reduceMotion) {
-                SMALL_LABELS.forEach((label, i) => { tints[i] = hover.sphere?.label === label ? 1 : 0 })
+                tints.forEach((tint, id) => { tints[id] = hover.sphere?.id === id ? 1 : 0 })
+                progress = selectTarget
+            }
+            // tornata indietro del tutto: la sfera torna nella sua orbita
+            if (selected && !selectTarget && progress === 0) selected = null
+            // la lista compare quando la sfera è arrivata al centro e sparisce appena torna indietro
+            const show = selected && selectTarget && progress === 1 ? selected.index : null
+            if (show !== shown) {
+                shown = show
+                setOpenIndex(show)
             }
             draw()
         }
@@ -296,10 +464,9 @@ export default function AppBackground() {
             window.removeEventListener("resize", resize)
             window.removeEventListener("pointermove", onPointerMove)
             document.documentElement.removeEventListener("pointerleave", onPointerLeave)
-            gl.deleteBuffer(buffer)
-            gl.deleteProgram(program)
-            gl.deleteShader(vs)
-            gl.deleteShader(fs)
+            window.removeEventListener("click", onClick)
+            window.removeEventListener("keydown", onKeyDown)
+            layers.forEach(({ dispose }) => dispose())
         }
     }, [])
 
@@ -310,12 +477,34 @@ export default function AppBackground() {
                 aria-hidden="true"
                 className="fixed inset-0 -z-10 w-full h-full pointer-events-none"
             />
+            {/* sfere davanti al logo: sopra l'header (z-10), sotto voce e lista (z-20) */}
+            <canvas
+                ref={frontRef}
+                aria-hidden="true"
+                className="fixed inset-0 z-[15] w-full h-full pointer-events-none"
+            />
             {/* voce della sfera sotto il puntatore: posizione e testo da draw() */}
             <div
                 ref={labelRef}
                 aria-hidden="true"
                 className="fixed left-0 top-0 z-20 pointer-events-none opacity-0 transition-opacity duration-300 whitespace-nowrap text-xs md:text-sm xl:text-base font-stretch-[125%] font-extralight leading-none tracking-wide uppercase"
             />
+            {/* voce della sfera scelta con la sua lista: posizione e grandezza da draw().
+                Come nella pagina, i nomi dei gruppi (.reveal-shift) finiscono a sinistra della
+                lista con l'animazione (x: -100%) */}
+            <div
+                ref={panelRef}
+                className={`fixed left-0 top-0 z-20 transition-opacity duration-500 ${openIndex === null ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+            >
+                {openIndex !== null && (
+                    <>
+                        <div className="text-xs md:text-sm xl:text-base font-stretch-[125%] font-extralight leading-none tracking-wide uppercase overflow-hidden mb-4 alive">
+                            <span className="word-reveal block">{SMALL_LABELS[openIndex]}</span>
+                        </div>
+                        <AppList list={lists[openIndex].list} groupBy={lists[openIndex].groupBy} />
+                    </>
+                )}
+            </div>
         </>
     )
 }

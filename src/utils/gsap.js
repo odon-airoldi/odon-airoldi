@@ -91,6 +91,25 @@ export function toReveal() {
     return () => observer.disconnect();
 }
 
+// stessa animazione di toReveal, ma subito e solo dentro root (per contenuti che
+// compaiono dopo, es. la lista della sfera scelta in AppBackground): i genitori .alive
+// partono in ordine di lettura, ognuno uno stagger dopo l'ultimo figlio del precedente.
+// Ritorna la timeline (da fermare con kill allo smontaggio)
+export function revealIn(root) {
+    const tl = gsap.timeline();
+    let start = 0;
+    gsap.utils.toArray(root.querySelectorAll(".alive"))
+        .filter(isDrawn)
+        .sort(byScreenPosition)
+        .forEach((parent) => {
+            const stagger = staggerOf(parent);
+            const children = gsap.utils.toArray(parent.querySelectorAll(REVEAL_SELECTOR)).filter(isDrawn);
+            children.forEach((el, i) => tl.fromTo(el, revealOf(el).from, { ...revealOf(el).to, duration: REVEAL_DURATION }, start + i * stagger));
+            start += children.length * stagger;
+        });
+    return tl;
+}
+
 // posiziona ogni slide in base alla distanza dalla posizione corrente,
 // avvolta nell'intervallo (-count/2, count/2] per avere un loop infinito.
 // Le slide sono già centrate dal CSS (stessa cella della grid):
