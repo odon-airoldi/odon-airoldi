@@ -19,25 +19,26 @@ export default function AppHeader() {
 
     // spazio occupato in cima da geometrie e menu ancorati. Il blocco geometrie
     // resta alto come da aperte anche quando i box si schiacciano
-    const stuckHeight = () => geoRef.current.offsetHeight + navRef.current.offsetHeight
+    const stuckHeight = () => geoRef.current.offsetHeight + (navRef.current?.offsetHeight ?? 0)
 
     // schiacciamento legato allo scroll (scrub): --squash va da 0 (aperte) a 1
     // (box alti la metà). Parte quando il menu, in fondo al primo schermo, tocca le
     // geometrie, cioè dopo aver scrollato altezza schermo - geometrie - menu, e dura
     // quanto l'altezza delle geometrie: il menu le segue restando agganciato sotto
-    useGSAP(() => {
-        const start = () => window.innerHeight - stuckHeight()
-        gsap.to(document.documentElement, {
-            "--squash": 1,
-            ease: "none",
-            scrollTrigger: {
-                start,
-                end: () => start() + geoRef.current.offsetHeight,
-                scrub: true,
-                invalidateOnRefresh: true,
-            },
-        })
-    })
+    // disattivato: niente schiacciamento allo scroll, --squash resta 0 (App.css)
+    // useGSAP(() => {
+    //     const start = () => window.innerHeight - stuckHeight()
+    //     gsap.to(document.documentElement, {
+    //         "--squash": 1,
+    //         ease: "none",
+    //         scrollTrigger: {
+    //             start,
+    //             end: () => start() + geoRef.current.offsetHeight,
+    //             scrub: true,
+    //             invalidateOnRefresh: true,
+    //         },
+    //     })
+    // })
 
     // ingresso delle geometrie: il markup è la forma finale. Prima si portano i pezzi
     // nella posizione di partenza (gsap.set, subito, senza scatti), poi la timeline li
@@ -45,14 +46,14 @@ export default function AppHeader() {
     useGSAP(() => {
         // blocco 1: la parte sinistra parte una riga più in basso, allineata alla destra (un rettangolo)
         gsap.set(".geo-1-left", { top: "+=25%" })
-        // blocco 2: i due pezzi centrali partono una riga più in basso
-        gsap.set(".geo-2-center", { top: "+=25%" })
+        // blocco 2: i due pezzi centrali partono una riga più in basso (disattivato: logo senza animazione)
+        // gsap.set(".geo-2-center", { top: "+=25%" })
         // blocco 3: i due pezzi centrali partono sulla riga degli altri orizzontali
         gsap.set(".geo-3-center", { top: "25%" })
 
         const tl = gsap.timeline({ delay: .2, defaults: { duration: .6, ease: "power3.inOut" } })
         tl.to(".geo-1-left", { top: "-=25%" })
-        tl.to(".geo-2-center", { top: "-=25%" }, "-=.4")
+        // tl.to(".geo-2-center", { top: "-=25%" }, "-=.4")
         // quello in alto sale (0%), quello in basso scende (50%)
         tl.to(".geo-3-center", { top: (i) => (i === 0 ? "0%" : "50%") }, "-=.4")
     }, { scope: geoRef })
@@ -123,6 +124,9 @@ export default function AppHeader() {
     // da 0 a 1. È un container (size): le barre verticali sono larghe 25cqh, 1/4
     // dell'altezza come le orizzontali (h-1/4), così lo spessore resta uguale in
     // tutte le direzioni anche da schiacciate
+    // menu nascosto per ora: true per mostrarlo di nuovo
+    const showMenu = false
+
     const geoBoxClass = "relative [container-type:size] h-[calc(var(--geo-box)*(1-var(--squash)/2))]"
 
     // le parole .word-reveal (dentro i genitori .alive) sono animate da AppLayout, insieme a quelle
@@ -136,10 +140,10 @@ export default function AppHeader() {
 
             {/* titolo: alto mezzo schermo meno metà geometrie, così le geometrie partono centrate */}
             <header className="p-2 h-[calc(50svh-var(--geo-height)/2)]">
-                <div className="text-[6vw] lg:text-[4vw] leading-[.8] font-[450] tracking-tighter uppercase">
+                {/* nome a sinistra e ruolo a destra, sulla stessa riga */}
+                <div className="flex justify-between items-start text-[3vw] lg:text-[2vw] leading-[.8] font-[450] tracking-tighter uppercase">
                     <h1 className="alive overflow-hidden"><span className="word-reveal inline-block">Odon</span> <span className="word-reveal inline-block">Airoldi</span></h1>
-                    {/* <h2 className="alive overflow-hidden"><span className="word-reveal inline-block">Full stack</span> <span className="word-reveal inline-block">developer</span></h2>
-                    <h3 className="alive overflow-hidden"><span className="word-reveal inline-block">UX/UI</span> <span className="word-reveal inline-block">oriented</span></h3> */}
+                    <h2 className="alive overflow-hidden"><span className="word-reveal inline-block">Full stack</span> <span className="word-reveal inline-block">developer</span> <span className="word-reveal inline-block">UX/UI</span> <span className="word-reveal inline-block">oriented</span></h2>
                 </div>
             </header>
 
@@ -150,23 +154,18 @@ export default function AppHeader() {
                 menu agganciato), poi trasparente */}
             <div ref={geoRef} className="sticky top-0 z-10 h-(--geo-height)">
                 <div className="grid grid-cols-3 gap-2 p-2">
-                    {/* <div className={geoBoxClass}>
-                        <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-0 top-0/4 geo-1-left"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] left-0 top-1/4 geo-1-left"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-0 top-2/4 geo-1-left"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-8/16 top-1/4"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] right-0 top-2/4"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-8/16 top-3/4"></div>
-                    </div> */}
-                    <div className={`${geoBoxClass} col-start-2`}>
-                        <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-0 top-1/4"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] left-0 top-1/2"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-0 top-3/4"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-4/16 top-0 geo-2-center"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-4/16 top-1/2 geo-2-center"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-12/16 top-1/4"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] right-0 top-1/2"></div>
-                        <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-12/16 top-3/4"></div>
+                    {/* logo centrale, ridotto a metà con scale-50. id="logo": AppBackground ci centra la sfera dello sfondo */}
+                    <div id="logo" className="relative col-start-2">
+                        <div className={`${geoBoxClass} scale-50`}>
+                            <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-0 top-1/4"></div>
+                            <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] left-0 top-1/2"></div>
+                            <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-0 top-3/4"></div>
+                            <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-4/16 top-0 geo-2-center"></div>
+                            <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-4/16 top-1/2 geo-2-center"></div>
+                            <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-12/16 top-1/4"></div>
+                            <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] right-0 top-1/2"></div>
+                            <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-12/16 top-3/4"></div>
+                        </div>
                     </div>
                     {/* <div className={geoBoxClass}>
                         <div className="bg-zinc-200 absolute h-1/4 w-8/16 left-4/16 top-0/4 geo-3-center"></div>
@@ -179,11 +178,17 @@ export default function AppHeader() {
                 </div>
             </div>
 
+            {/* spazio sotto le geometrie, alto quanto l'header: chiude il primo schermo
+                (header + geometrie + questo blocco = un'altezza di schermo) */}
+            <div className="h-[calc(50svh-var(--geo-height)/2)]"></div>
+
             {/* menu: mt lo porta in fondo al primo schermo (alto 1lh + pb-2); sale con lo
                 scroll e si ferma sotto le geometrie, seguendole mentre si schiacciano.
                 Mobile: 3 colonne uguali, voci a sinistra, al centro e a destra (justify-self),
                 così non si spostano quando cambia il testo; da md la griglia a 12 colonne. Stile del testo qui, ereditato dalle voci. [&_button]:uppercase: il reset di
-                Tailwind mette text-transform: none sui button, che quindi non lo ereditano */}
+                Tailwind mette text-transform: none sui button, che quindi non lo ereditano.
+                showMenu: false = menu nascosto per ora */}
+            {showMenu && (
             <nav ref={navRef} className="sticky z-10 top-[calc(var(--geo-height)-var(--geo-box)*var(--squash)/2)] mt-[calc(50svh-var(--geo-height)/2-1lh-0.5rem)] px-2 pb-2 grid grid-cols-3 md:grid-cols-12 font-stretch-[125%] text-xs sm:text-sm lg:text-lg font-medium leading-none tracking-wide uppercase [&_button]:uppercase">
 
                 <div className="md:col-span-4 max-md:hidden">
@@ -227,6 +232,7 @@ export default function AppHeader() {
                 </div>
 
             </nav>
+            )}
         </>
     )
 }

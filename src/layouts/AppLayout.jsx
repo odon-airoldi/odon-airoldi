@@ -8,6 +8,7 @@ import { setReveal, toReveal } from "../utils/gsap"
 import AppHeader from "../components/AppHeader";
 import AppFooter from "../components/AppFooter";
 import AppBackground from "../components/AppBackground";
+import AppCursor from "../components/AppCursor";
 
 gsap.registerPlugin(useGSAP);
 
@@ -41,6 +42,7 @@ export default function AppLayout() {
         <div ref={layoutRef} className="bg-zinc-950 text-zinc-200 font-zalando font-stretch-[117.5%] relative isolate min-h-svh">
 
             <AppBackground />
+            <AppCursor />
             <AppHeader />
             <div className="overflow-hidden px-2">
                 <Outlet />

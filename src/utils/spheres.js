@@ -1,0 +1,111 @@
+// sfere dello sfondo: misure, luce e orbite delle sfere piccole.
+// Le usano AppBackground (per disegnarle e capire quando il puntatore ci passa sopra)
+// e AppCursor (il puntatore è una sfera grande come le piccole, con la stessa luce)
+
+// raggio della sfera grande rispetto al lato più corto della finestra
+export const SPHERE_RADIUS = 0.42
+
+// sfere piccole: una per voce, raggio rispetto alla sfera grande, secondi per un giro
+// (ognuna ha poi la sua velocità, un po' diversa)
+export const SMALL_LABELS = ["Core stack", "Selected works", "Education", "Experience"]
+export const SMALL_SIZE = 0.11
+const SMALL_PERIOD = 60
+// inclinazione della vista: la sfera grande si guarda un po' dall'alto (radianti),
+// così gli anelli orizzontali si vedono come ellissi e non come linee piatte
+const VIEW = 0.3
+// distanza tra gli anelli (radianti di latitudine)
+const RING_GAP = 0.35
+
+// stato condiviso tra AppBackground (lo scrive a ogni fotogramma) e AppCursor (lo legge):
+// sphere = sfera piccola catturata dal puntatore (o null), vedi capturedSphere;
+// angle = dove si trova lei sul cerchio dell'inseguimento (il puntatore sta all'opposto);
+// radius = raggio di quel cerchio in pixel CSS
+export const hover = { sphere: null, angle: 0, radius: 0 }
+
+// inseguimento: quando il puntatore cattura una sfera, la sfera (che diventa bianca) e il
+// puntatore (che resta viola) si rimpiccioliscono e girano sullo stesso cerchio, centrato
+// dove la sfera si è fermata, uno all'opposto dell'altra.
+// Grandezza durante l'inseguimento (1 = normale), raggio del cerchio rispetto al raggio
+// della sfera e giri al secondo
+export const CHASE_SCALE = 0.5
+export const CHASE_RADIUS = 0.5
+export const CHASE_SPEED = 0.4
+
+// calamita: quando il puntatore arriva a questa distanza dal bordo di una sfera
+// piccola (in raggi della sfera), la sfera lo "cattura": il puntatore viola la
+// raggiunge e le gira intorno, lei diventa viola, si ferma e mostra la sua voce
+export const MAGNET_RANGE = 2
+
+// sfera catturata dal puntatore (x, y in pixel CSS): la più vicina tra quelle nella
+// metà davanti (dietro sono quasi trasparenti) entro MAGNET_RANGE, altrimenti null
+export function capturedSphere(pointer, spheres) {
+    let best = null
+    let bestDistance = Infinity
+    spheres.forEach((sphere) => {
+        if (sphere.fade < 0.5) return
+        const d = Math.hypot(pointer.x - sphere.x, pointer.y - sphere.y)
+        if (d - sphere.r < sphere.r * MAGNET_RANGE && d < bestDistance) {
+            best = sphere
+            bestDistance = d
+        }
+    })
+    return best
+}
+
+// raggio della sfera grande in pixel CSS
+export function bigRadius() {
+    return Math.min(window.innerWidth, window.innerHeight) * SPHERE_RADIUS
+}
+
+// luce, uguale per tutte le sfere: un punto luce fermo a sinistra, a 60° dal davanti
+// (più verso il lato che verso il davanti): illumina il lato sinistro e lascia in ombra il destro.
+// Posizione: angolo dal davanti (radianti: 0 = davanti, -π/2 = di lato a sinistra)
+// e quanto in alto
+const LIGHT_SIDE = -Math.PI / 3
+const LIGHT_HEIGHT = 0.2
+
+// direzione verso la luce [x, y, z]: x verso destra, y verso l'alto, z verso chi guarda
+export function lightDir() {
+    const x = Math.sin(LIGHT_SIDE)
+    const z = Math.cos(LIGHT_SIDE)
+    const length = Math.hypot(x, LIGHT_HEIGHT, z)
+    return [x / length, LIGHT_HEIGHT / length, z / length]
+}
+
+// opacità secondo la profondità: piena per tutta la metà davanti, cala man mano che
+// si va oltre la metà posteriore (z < 0), fino quasi a sparire dietro
+function depthFade(z) {
+    const k = Math.min(Math.max((z + 0.7) / 0.7, 0), 1)
+    const s = k * k * (3 - 2 * k) // smoothstep
+    return 0.08 + (1 - 0.08) * s
+}
+
+// posizione delle sfere piccole intorno al centro (cx, cy) in pixel CSS.
+// times: i secondi di orbita di ogni sfera (uno per sfera: ognuna ha il suo orologio,
+// che si ferma quando il puntatore ci passa sopra)
+// (y verso il basso, come nella pagina). Ognuna gira da sinistra a destra su un anello
+// orizzontale alla sua latitudine, come i paralleli di un globo, sulla superficie della
+// sfera grande di raggio R. Restituisce x, y, raggio r, profondità z (1 davanti, -1
+// dietro) e opacità fade
+export function smallSpheres(times, cx, cy, R) {
+    const count = SMALL_LABELS.length
+    return SMALL_LABELS.map((label, i) => {
+        const speed = 1 + i * 0.17
+        const a = times[i] / SMALL_PERIOD * Math.PI * 2 * speed + i * 2.4
+        const lat = (i - (count - 1) / 2) * RING_GAP
+        // punto sull'anello (y verso l'alto), poi la vista dall'alto
+        const vx = Math.cos(lat) * Math.cos(a)
+        const vy = Math.sin(lat)
+        const vz = Math.cos(lat) * Math.sin(a)
+        const y = vy * Math.cos(VIEW) - vz * Math.sin(VIEW)
+        const z = vy * Math.sin(VIEW) + vz * Math.cos(VIEW)
+        return {
+            label,
+            x: cx + vx * R,
+            y: cy - y * R, // nella pagina la y va verso il basso
+            r: R * SMALL_SIZE * (0.75 + 0.25 * (z * 0.5 + 0.5)),
+            z,
+            fade: depthFade(z),
+        }
+    })
+}
