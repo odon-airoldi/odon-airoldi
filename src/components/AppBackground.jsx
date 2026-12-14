@@ -362,6 +362,9 @@ export default function AppBackground() {
             gl.uniform4fv(u("uSmall"), smallBack)
             if (front) front.gl.uniform4fv(front.u("uSmall"), smallFront)
 
+            // il logo svanisce mentre la sfera scelta cresce e ricompare quando torna indietro
+            if (logo) logo.style.opacity = (1 - e).toFixed(3)
+
             // lista della voce scelta: il bordo sinistro al centro della sfera, centrata in verticale
             const panel = panelRef.current
             if (panel) {

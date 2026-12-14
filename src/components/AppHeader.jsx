@@ -140,10 +140,9 @@ export default function AppHeader() {
 
             {/* titolo: alto mezzo schermo meno metà geometrie, così le geometrie partono centrate */}
             <header className="p-2 h-[calc(50svh-var(--geo-height)/2)]">
-                {/* nome a sinistra e ruolo a destra, sulla stessa riga */}
-                <div className="flex justify-between items-start text-[3vw] lg:text-[2vw] leading-[.8] font-[450] tracking-tighter uppercase">
+                {/* nome in alto al centro (il ruolo è in basso al centro, sotto le geometrie) */}
+                <div className="flex justify-center items-start text-[3vw] lg:text-[2vw] leading-[.8] font-[450] tracking-tighter uppercase">
                     <h1 className="alive overflow-hidden"><span className="word-reveal inline-block">Odon</span> <span className="word-reveal inline-block">Airoldi</span></h1>
-                    <h2 className="alive overflow-hidden"><span className="word-reveal inline-block">Full stack</span> <span className="word-reveal inline-block">developer</span> <span className="word-reveal inline-block">UX/UI</span> <span className="word-reveal inline-block">oriented</span></h2>
                 </div>
             </header>
 
@@ -179,8 +178,11 @@ export default function AppHeader() {
             </div>
 
             {/* spazio sotto le geometrie, alto quanto l'header: chiude il primo schermo
-                (header + geometrie + questo blocco = un'altezza di schermo) */}
-            <div className="h-[calc(50svh-var(--geo-height)/2)]"></div>
+                (header + geometrie + questo blocco = un'altezza di schermo).
+                Il ruolo sta in fondo, al centro, con lo stesso stile del nome */}
+            <div className="h-[calc(50svh-var(--geo-height)/2)] p-2 flex justify-center items-end text-[3vw] lg:text-[2vw] leading-[.8] font-[450] tracking-tighter uppercase">
+                <h2 className="alive overflow-hidden"><span className="word-reveal inline-block">Full stack</span> <span className="word-reveal inline-block">developer</span> <span className="word-reveal inline-block">UX/UI</span> <span className="word-reveal inline-block">oriented</span></h2>
+            </div>
 
             {/* menu: mt lo porta in fondo al primo schermo (alto 1lh + pb-2); sale con lo
                 scroll e si ferma sotto le geometrie, seguendole mentre si schiacciano.
