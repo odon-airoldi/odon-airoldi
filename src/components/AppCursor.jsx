@@ -173,7 +173,10 @@ export default function AppCursor() {
                 pos.x += (target.x - pos.x) * k
                 pos.y += (target.y - pos.y) * k
             }
-            scale += ((hit ? CHASE_SCALE : 1) - scale) * tint
+            // catturato: grande uguale alla sfera bianca (il suo raggio, che con la
+            // prospettiva cambia con la profondità, ridotto come lei di CHASE_SCALE)
+            const chaseScale = hit ? hit.r * CHASE_SCALE / (size / 2) : 1
+            scale += (chaseScale - scale) * tint
             canvas.style.transform = `translate(${(pos.x - size / 2).toFixed(1)}px, ${(pos.y - size / 2).toFixed(1)}px) scale(${scale.toFixed(3)})`
 
             // secondi dal caricamento della pagina, come AppBackground; la grana

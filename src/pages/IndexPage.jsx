@@ -1,10 +1,6 @@
 import { Link } from "react-router-dom"
-import AppList from "../components/AppList"
-import { useAppContext } from "../contexts/AppContext"
 
 export default function IndexPage() {
-
-    const { works, stack, education, experience } = useAppContext();
 
     return (
 
@@ -44,30 +40,6 @@ export default function IndexPage() {
                     </div>
                 </div>
 
-                <div className="col-span-6 col-start-7 md:col-span-4 md:col-start-5">
-                    <div className="alive text-xs md:text-sm xl:text-base font-stretch-[125%] font-extralight leading-none tracking-wide uppercase overflow-hidden mb-4">
-                        <span className="word-reveal block">Core stack</span>
-                    </div>
-                    <AppList list={stack} groupBy="type" />
-                </div>
-                <div className="col-span-6 col-start-7 md:col-span-4">
-                    <div className="alive text-xs md:text-sm xl:text-base font-stretch-[125%] font-extralight leading-none tracking-wide uppercase overflow-hidden mb-4">
-                        <span className="word-reveal block">Selected works</span>
-                    </div>
-                    <AppList list={works} groupBy="type" />
-                </div>
-                <div className="col-span-6 col-start-7 md:col-span-4 md:col-start-5">
-                    <div className="alive text-xs md:text-sm xl:text-base font-stretch-[125%] font-extralight leading-none tracking-wide uppercase overflow-hidden mb-4">
-                        <span className="word-reveal block">Education</span>
-                    </div>
-                    <AppList list={education} groupBy="organization" />
-                </div>
-                <div className="col-span-6 col-start-7 md:col-span-4">
-                    <div className="alive text-xs md:text-sm xl:text-base font-stretch-[125%] font-extralight leading-none tracking-wide uppercase overflow-hidden mb-4">
-                        <span className="word-reveal block">Experience</span>
-                    </div>
-                    <AppList list={experience} groupBy="organization" />
-                </div>
             </div>
         </div >
     )

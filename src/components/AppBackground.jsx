@@ -17,7 +17,7 @@ const BG = [24 / 255, 24 / 255, 27 / 255]
 // colore della sfera: zinc-700 (#3f3f46); il lato illuminato schiarisce, quello in ombra scurisce
 const SPHERE = [63 / 255, 63 / 255, 70 / 255]
 // velocità con cui la sfera catturata passa all'inseguimento e torna indietro
-// (colore, grandezza e distanza dal centro; più alto = più rapido)
+// (grandezza e distanza dal centro; più alto = più rapido)
 const TINT_SPEED = 8
 // clic su una sfera: durata del passaggio (secondi) in cui lei va al centro e diventa
 // la sfera grande, come uno zoom: il resto cresce con lei e (mantenendo le distanze) esce dallo schermo
@@ -46,13 +46,11 @@ uniform float uRadius; // raggio della sfera in pixel reali
 uniform vec3 uLight;   // direzione verso la luce (3D), uguale per tutte le sfere
 // sfere piccole: x, y (pixel reali dal basso a sinistra), raggio, opacità
 uniform vec4 uSmall[SMALL_COUNT];
-// quanto ogni sfera piccola è bianca (0 = grigia, 1 = bianca): quella catturata
-uniform float uTint[SMALL_COUNT];
 uniform float uBigAmount; // presenza della sfera grande (si dissolve quando se ne sceglie una)
 // sfera scelta col clic: x, y, raggio (pixel reali), avanzamento (0 = piccola, 1 = come la grande)
 uniform vec4 uSel;
-// sfera scelta: quanto è ancora bianca, opacità di partenza
-uniform vec2 uSelLook;
+// sfera scelta: opacità di partenza
+uniform float uSelFade;
 // livello: 0 = fondo, sfera grande e sfere dietro al logo (opaco);
 // 1 = sfere davanti al logo, su un canvas trasparente sopra l'header
 uniform float uLayer;
@@ -125,8 +123,7 @@ void main() {
         vec3 acc = vec3(0.0);
         float alpha = 0.0;
         for (int i = 0; i < SMALL_COUNT; i++) {
-            vec3 core = mix(uCore, vec3(1.0), uTint[i]);
-            acc = sphere(acc, p, uSmall[i].xy, uSmall[i].z, uLight, core, SMALL_BRIGHT, uSmall[i].w, SMALL_SOFT, 1.0);
+            acc = sphere(acc, p, uSmall[i].xy, uSmall[i].z, uLight, uCore, SMALL_BRIGHT, uSmall[i].w, SMALL_SOFT, 1.0);
             float a = uSmall[i].z > 0.0 ? smoothstep(1.0, SMALL_SOFT, length(p - uSmall[i].xy) / uSmall[i].z) * uSmall[i].w : 0.0;
             alpha = alpha * (1.0 - a) + a;
         }
@@ -138,10 +135,8 @@ void main() {
     vec3 col = sphere(uBg, p, uCenter, uRadius, uLight, uCore, 0.25, uBigAmount, 0.7, 0.0);
 
     // sfere piccole sugli anelli intorno alla sfera grande
-    // quella catturata dal puntatore passa al bianco
     for (int i = 0; i < SMALL_COUNT; i++) {
-        vec3 core = mix(uCore, vec3(1.0), uTint[i]);
-        col = sphere(col, p, uSmall[i].xy, uSmall[i].z, uLight, core, SMALL_BRIGHT, uSmall[i].w, SMALL_SOFT, 1.0);
+        col = sphere(col, p, uSmall[i].xy, uSmall[i].z, uLight, uCore, SMALL_BRIGHT, uSmall[i].w, SMALL_SOFT, 1.0);
     }
 
     // sfera scelta col clic, davanti a tutte: passa dall'aspetto delle piccole a
@@ -149,12 +144,18 @@ void main() {
     // visibile come sulle piccole (shade 1), così non si perde nella sfera grande dietro
     if (uSel.z > 0.0) {
         float t = uSel.w;
-        vec3 core = mix(mix(uCore, vec3(1.0), uSelLook.x), uCore, t);
-        col = sphere(col, p, uSel.xy, uSel.z, uLight, core, mix(SMALL_BRIGHT, 0.25, t), mix(uSelLook.y, 1.0, t), mix(SMALL_SOFT, 0.7, t), 1.0);
+        col = sphere(col, p, uSel.xy, uSel.z, uLight, uCore, mix(SMALL_BRIGHT, 0.25, t), mix(uSelFade, 1.0, t), mix(SMALL_SOFT, 0.7, t), 1.0);
     }
 
     gl_FragColor = vec4(col + grain, 1.0);
 }`
+
+// contatti mostrati dalla sfera Contact (gli stessi di header e footer)
+const CONTACTS = [
+    { label: "Email", text: "odon.airoldi@gmail.com", url: "mailto:odon.airoldi@gmail.com" },
+    { label: "GitHub", text: "odon-airoldi", url: "https://github.com/odon-airoldi" },
+    { label: "LinkedIn", text: "odon-airoldi", url: "https://www.linkedin.com/in/odon-airoldi/" },
+]
 
 // fotogrammi al secondo della grana: bassi come una pellicola, e meno lavoro per la GPU
 const FPS = 24
@@ -177,6 +178,8 @@ export default function AppBackground() {
         { list: works, groupBy: "type" },
         { list: education, groupBy: "organization" },
         { list: experience, groupBy: "organization" },
+        // Contact: non è una lista dell'API, vedi CONTACTS
+        null,
     ]
 
     // titolo e lista compaiono con le stesse animazioni della pagina (revealIn in utils/gsap)
@@ -257,7 +260,7 @@ export default function AppBackground() {
         let selectTarget = 0
         let progress = 0
         // inseguimento di ogni sfera piccola, da 0 a 1: va verso 1 quando è catturata
-        // e torna a 0 quando il puntatore la lascia. Regola insieme colore (bianco),
+        // e torna a 0 quando il puntatore la lascia. Regola insieme
         // grandezza e distanza dal centro del cerchio
         const tints = new Float32Array(SMALL_COUNT)
         // angolo della sfera catturata sul cerchio dell'inseguimento
@@ -345,7 +348,7 @@ export default function AppBackground() {
             if (sel) {
                 // la scelta sta dietro al logo: alla fine diventa la sfera grande
                 gl.uniform4f(u("uSel"), fx * dpr, (h - fy) * dpr, selR * dpr, e)
-                gl.uniform2f(u("uSelLook"), tints[sel.id], sel.fade)
+                gl.uniform1f(u("uSelFade"), sel.fade)
             }
             smallBack.fill(0)
             smallFront.fill(0)
@@ -358,12 +361,11 @@ export default function AppBackground() {
             })
             gl.uniform4fv(u("uSmall"), smallBack)
             if (front) front.gl.uniform4fv(front.u("uSmall"), smallFront)
-            setAll("uniform1fv", "uTint", tints)
 
-            // lista della voce scelta: centrata sulla sfera, larga quanto metà del diametro
+            // lista della voce scelta: il bordo sinistro al centro della sfera, centrata in verticale
             const panel = panelRef.current
             if (panel) {
-                panel.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, -50%)`
+                panel.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translateY(-50%)`
                 panel.style.width = `${(R * 1.1).toFixed(0)}px`
             }
 
@@ -422,10 +424,10 @@ export default function AppBackground() {
             if (!reduceMotion) {
                 // avanzano tutte le sfere tranne quella sotto il puntatore (dal fotogramma prima)
                 const dt = now / 1000 - time
-                // passaggio di colore: la stessa frazione al secondo a 60 o 120 fps
+                // passaggio all'inseguimento: la stessa frazione al secondo a 60 o 120 fps
                 const k = 1 - Math.exp(-TINT_SPEED * Math.min(dt, 0.1))
                 // orologio per voce: se una gemella è catturata si fermano entrambe,
-                // così restano opposte; il bianco invece solo sulla catturata
+                // così restano opposte; l'inseguimento invece solo la catturata
                 SMALL_LABELS.forEach((label, i) => {
                     if (hover.sphere?.index !== i && selected?.index !== i) sphereTimes[i] += dt
                 })
@@ -501,7 +503,23 @@ export default function AppBackground() {
                         <div className="text-xs md:text-sm xl:text-base font-stretch-[125%] font-extralight leading-none tracking-wide uppercase overflow-hidden mb-4 alive">
                             <span className="word-reveal block">{SMALL_LABELS[openIndex]}</span>
                         </div>
-                        <AppList list={lists[openIndex].list} groupBy={lists[openIndex].groupBy} />
+                        {lists[openIndex] ? (
+                            <AppList list={lists[openIndex].list} groupBy={lists[openIndex].groupBy} />
+                        ) : (
+                            // stessa struttura di AppList: nome del gruppo a sinistra, voce nella lista
+                            <ul className="text-[.625rem] lg:text-xs tracking-widest grid grid-rows-1 gap-y-[1vw]">
+                                {CONTACTS.map(({ label, text, url }) => (
+                                    <li key={label} className="alive font-extralight leading-[1.5]">
+                                        <span className="inline-block reveal-shift capitalize max-sm:text-right">{label}</span>
+                                        <ul className="ul">
+                                            <li>
+                                                <a href={url} target={url.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className="hover:text-zinc-50">{text}</a>
+                                            </li>
+                                        </ul>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                     </>
                 )}
             </div>

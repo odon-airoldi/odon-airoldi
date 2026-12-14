@@ -7,7 +7,7 @@ export const SPHERE_RADIUS = 0.42
 
 // sfere piccole: una per voce, raggio rispetto alla sfera grande, secondi per un giro
 // (ognuna ha poi la sua velocità, un po' diversa)
-export const SMALL_LABELS = ["Core stack", "Selected works", "Education", "Experience"]
+export const SMALL_LABELS = ["Core stack", "Selected works", "Education", "Experience", "Contact"]
 export const SMALL_SIZE = 0.11
 // due sfere gemelle per voce, sullo stesso anello in posizioni opposte: quando una è
 // dietro (e non si può catturare), l'altra è davanti
