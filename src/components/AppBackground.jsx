@@ -60,6 +60,7 @@ uniform float uBigR;
 // solo sul touch: alone viola intorno alle sfere selezionabili, grande quanto la
 // loro area sensibile. uRing = 1 per mostrarlo
 uniform float uRing;
+uniform float uRingId; // id della sfera catturata col tocco (l'unica con l'alone), -1 = nessuna
 uniform float uTime;   // secondi, per la pulsazione dell'alone
 uniform vec3 uRingColor;
 varying vec2 vUv;
@@ -93,23 +94,35 @@ float hash(vec2 p) {
 // sfera e si allarga in modo continuo fino all'area sensibile (raggio × (1 +
 // MAGNET_RANGE)); arrivando lì svanisce e riparte. Ogni sfera ha la sua fase (seed).
 // Contorno netto (1 pixel di antialias), verso l'interno sfuma subito e cala fino a
-// 0 sul bordo della sfera (a metà strada vale il 2%: 0.5^5.64 = 0.02)
+// 0 al centro della sfera, passandole sopra (a metà raggio vale l'1%: 0.5^6.64 = 0.01)
 #define RING_PERIOD 1.8
+// da che punto del ciclo (0..1) l'alone comincia a disfarsi in scintille
+#define RING_BURST 0.55
 float ring(vec2 p, vec4 s, float seed) {
-    if (uRing < 0.5 || s.z <= 0.0 || s.w < 0.5) return 0.0;
+    if (uRing < 0.5 || abs(seed - uRingId) > 0.5 || s.z <= 0.0 || s.w < 0.5) return 0.0;
     float t = fract(uTime / RING_PERIOD + seed * 0.37);
     // si allarga rallentando verso la fine (ease out)
     float grow = 1.0 - (1.0 - t) * (1.0 - t);
-    float outer = mix(s.z, s.z * ${(1 + MAGNET_RANGE).toFixed(2)}, grow);
+    // ultimo tratto: si disfa come un fuoco d'artificio (vedi sotto)
+    float burst = smoothstep(RING_BURST, 1.0, t);
+    // mentre si disfa si apre ancora un po', come scintille che si allontanano
+    float outer = mix(s.z, s.z * ${(1 + MAGNET_RANGE).toFixed(2)}, grow) * (1.0 + burst * 0.15);
     float d = length(p - s.xy);
-    float k = clamp((d - s.z) / max(outer - s.z, 0.001), 0.0, 1.0);
-    float inner = pow(k, 5.64);
+    // la sfumatura parte dal centro: l'alone sta sopra la sfera, così si vede già
+    // quando è grande come lei
+    float k = clamp(d / outer, 0.0, 1.0);
+    float inner = pow(k, 6.64);
     float edge = 1.0 - smoothstep(outer - 1.0, outer, d);
-    // svanisce nell'ultimo tratto, prima di ripartire
-    float fade = 1.0 - smoothstep(0.6, 1.0, t);
+    // fuoco d'artificio: arrivato quasi al massimo l'alone si spezza in scintille.
+    // Ogni cella di 2x2 pixel ha un valore a caso che cambia 24 volte al secondo
+    // (come la grana): restano accese solo le celle sopra la soglia, che sale con
+    // burst, così sempre meno punti tremolanti fino a sparire. Le ultime scintille
+    // calano anche di intensità
+    float spark = hash(floor(p / 2.0) + seed * 17.0 + uFrame * 3.1);
+    float alive = step(burst, spark) * (1.0 - burst * burst);
     // andando dietro scompare piano: piena con opacità 1, a 0 quando la sfera smette
     // di essere selezionabile (opacità 0.5)
-    return inner * edge * fade * smoothstep(0.5, 1.0, s.w);
+    return inner * edge * alive * smoothstep(0.5, 1.0, s.w);
 }
 float softOf(float r) {
     return mix(SMALL_SOFT, BIG_SOFT, clamp(r / uBigR, 0.0, 1.0));
@@ -216,6 +229,8 @@ const CONTACTS = [
 
 // ritardo della voce che segue il puntatore: più basso = più in ritardo
 const LABEL_FOLLOW = 4
+// touch: distanza (px) della voce sotto l'area sensibile della sfera
+const LABEL_GAP = 4
 
 // rotazione trascinando: radianti per pixel e inclinazione massima in più o in meno
 const DRAG_SPEED = 0.006
@@ -358,7 +373,9 @@ export default function AppBackground() {
         // solo il mouse: col dito non c'è un "sopra", la sfera si sceglie toccandola
         // (vedi onClick); altrimenti dopo un tocco resterebbe catturata
         const onPointerMove = (e) => { if (e.pointerType === "mouse") pointer = { x: e.clientX, y: e.clientY } }
-        const onPointerLeave = () => { pointer = null }
+        // solo il mouse: col dito pointerleave arriva a ogni tocco appena si alza il
+        // dito, prima del click, e rilascerebbe la sfera catturata col tocco precedente
+        const onPointerLeave = (e) => { if (e.pointerType === "mouse") pointer = null }
         window.addEventListener("pointermove", onPointerMove)
         document.documentElement.addEventListener("pointerleave", onPointerLeave)
 
@@ -408,14 +425,24 @@ export default function AppBackground() {
             // i clic dentro la lista (es. aprire un lavoro) non chiudono la sfera
             if (panelRef.current?.contains(e.target)) return
             if (selected && selectTarget === 1) selectTarget = 0
-            else if (!selected) {
-                // col mouse la sfera catturata; sul touch quella toccata (dentro la sua
-                // area sensibile, la stessa dell'alone viola)
-                const tapped = hover.sphere || (touch && lastOrbit && capturedSphere({ x: e.clientX, y: e.clientY }, lastOrbit))
-                if (tapped) {
+            else if (!selected && touch) {
+                // touch: il primo tocco su una sfera la cattura (si ferma, alone viola e
+                // voce), come il passaggio del mouse: il punto toccato fa da puntatore.
+                // Un secondo tocco su di lei (nella sua area sensibile) la sceglie;
+                // un tocco fuori la rilascia
+                const tap = { x: e.clientX, y: e.clientY }
+                const tapped = lastOrbit && capturedSphere(tap, lastOrbit, captured)
+                if (tapped && tapped.id === captured) {
                     selected = { id: tapped.id, index: tapped.index }
                     selectTarget = 1
+                    pointer = null
+                } else {
+                    pointer = tapped ? tap : null
                 }
+            }
+            else if (!selected && hover.sphere) {
+                selected = { id: hover.sphere.id, index: hover.sphere.index }
+                selectTarget = 1
             }
         }
         const onKeyDown = (e) => { if (e.key === "Escape" && selected) selectTarget = 0 }
@@ -473,6 +500,7 @@ export default function AppBackground() {
             setAll("uniform1f", "uBigR", R * dpr)
             // cerchi solo sul touch (niente puntatore preciso) e non durante lo zoom
             setAll("uniform1f", "uRing", touch && !selected ? 1 : 0)
+            setAll("uniform1f", "uRingId", captured ?? -1)
             gl.uniform1f(u("uBigAmount"), 1)
 
             // sfera scelta: sempre nel livello davanti, così il logo (fermo al centro)
@@ -539,7 +567,7 @@ export default function AppBackground() {
             // (da trasparente e scuro a pieno) e se ne va solo sfumando, senza scurirsi.
             // Compare solo quando le due sfere hanno finito di rimpicciolirsi
             const text = label.firstElementChild
-            const visible = hit && tints[hit.id] > 0.95
+            const visible = hit && (touch || tints[hit.id] > 0.95)
             if (visible) {
                 // testo e posizione cambiano solo qui: finché non deve ricomparire, la
                 // scritta precedente finisce di sfumare dove si trovava
@@ -557,15 +585,17 @@ export default function AppBackground() {
                 // della sfera, dentro l'area della calamita. Centrata su quel punto.
                 // Ci arriva in ritardo: recupera una parte della distanza a ogni fotogramma
                 // (la stessa al secondo a 60 o 120 fps); appena comparsa parte già lì
-                const lx = 2 * hit.x - pointer.x
-                const ly = 2 * hit.y - pointer.y
+                // Sul touch invece sta ferma, centrata sotto la sfera, appena fuori
+                // dall'area sensibile (dove arriva l'alone viola)
+                const lx = touch ? hit.x : 2 * hit.x - pointer.x
+                const ly = touch ? hit.y + hit.r * (1 + MAGNET_RANGE) + LABEL_GAP : 2 * hit.y - pointer.y
                 const now = performance.now()
                 if (!labelPos) labelPos = { x: lx, y: ly }
                 const k = 1 - Math.exp(-LABEL_FOLLOW * Math.min((now - labelTime) / 1000, 0.1))
                 labelPos.x += (lx - labelPos.x) * k
                 labelPos.y += (ly - labelPos.y) * k
                 labelTime = now
-                label.style.transform = `translate(${labelPos.x.toFixed(1)}px, ${labelPos.y.toFixed(1)}px) translate(-50%, -50%)`
+                label.style.transform = `translate(${labelPos.x.toFixed(1)}px, ${labelPos.y.toFixed(1)}px) translate(-50%, ${touch ? "0" : "-50%"})`
                 text.style.opacity = 1
                 text.style.filter = "brightness(1)"
             } else {
@@ -607,7 +637,8 @@ export default function AppBackground() {
                     if (hover.sphere?.index !== i && selected?.index !== i) sphereTimes[i] += dt
                 })
                 tints.forEach((tint, id) => {
-                    tints[id] += ((hover.sphere?.id === id ? 1 : 0) - tint) * k
+                    // sul touch niente inseguimento: la sfera catturata resta ferma e intera
+                    tints[id] += ((!touch && hover.sphere?.id === id ? 1 : 0) - tint) * k
                 })
                 // il cerchio dell'inseguimento gira solo mentre una sfera è catturata,
                 // sempre più veloce (fino a CHASE_MAX_SPEED, vedi chaseSpeedAt)
@@ -635,7 +666,7 @@ export default function AppBackground() {
                 frame = Math.floor(time * FPS) % 1000
             }
             if (reduceMotion) {
-                tints.forEach((tint, id) => { tints[id] = hover.sphere?.id === id ? 1 : 0 })
+                tints.forEach((tint, id) => { tints[id] = !touch && hover.sphere?.id === id ? 1 : 0 })
                 progress = selectTarget
             }
             // tornata indietro del tutto: la sfera torna nella sua orbita
