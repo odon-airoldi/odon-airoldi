@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import AppList from "./AppList"
 import { revealIn } from "../utils/gsap"
 import { useAppContext } from "../contexts/AppContext"
-import { CHASE_RADIUS, CHASE_SCALE, CHASE_SPEED, SMALL_COUNT, SMALL_LABELS, bigRadius, capturedSphere, hover, lightDir, smallSpheres } from "../utils/spheres"
+import { CHASE_RADIUS, CHASE_SCALE, CHASE_SPEED, SMALL_COUNT, SMALL_LABELS, bigRadius, capturedSphere, chaseSpeedAt, hover, lightDir, smallSpheres } from "../utils/spheres"
 
 // sfondo grigio con grana da pellicola e una grande sfera sfumata dietro al logo,
 // disegnato in WebGL su un canvas fisso dietro alla pagina (ispirato a skylrk.com).
@@ -291,6 +291,10 @@ export default function AppBackground() {
         const tints = new Float32Array(SMALL_COUNT)
         // angolo della sfera catturata sul cerchio dell'inseguimento
         let chaseAngle = 0
+        // velocità dell'inseguimento (giri al secondo) e secondi dalla cattura:
+        // ripartono da zero a ogni cattura
+        let chaseSpeed = CHASE_SPEED
+        let chaseTime = 0
         let captured = null
 
         let frame = 0
@@ -392,6 +396,7 @@ export default function AppBackground() {
             if (front) front.gl.uniform4fv(front.u("uSmall"), smallFront)
 
 
+
             // lista della voce scelta: il bordo sinistro al centro della sfera, centrata in verticale
             const panel = panelRef.current
             if (panel) {
@@ -415,12 +420,16 @@ export default function AppBackground() {
             // dal suo lato: così l'inseguimento comincia senza scatti
             if (hit && hit.id !== captured) {
                 chaseAngle = Math.atan2(hit.y - pointer.y, hit.x - pointer.x)
+                chaseSpeed = CHASE_SPEED
+                chaseTime = 0
             }
             captured = hit ? hit.id : null
             // la condivide con AppCursor, che gira sullo stesso cerchio all'opposto
             hover.sphere = hit || null
             hover.angle = chaseAngle
             hover.radius = hit ? hit.r * CHASE_RADIUS : 0
+            // sfera catturata = cliccabile: cursore a manina
+            document.documentElement.style.cursor = hit ? "pointer" : ""
             if (hit) {
                 if (label.textContent !== hit.label) label.textContent = hit.label
                 label.style.transform = `translate(${(hit.x + hit.r * 1.1).toFixed(1)}px, ${hit.y.toFixed(1)}px) translateY(-50%)`
@@ -464,8 +473,13 @@ export default function AppBackground() {
                 tints.forEach((tint, id) => {
                     tints[id] += ((hover.sphere?.id === id ? 1 : 0) - tint) * k
                 })
-                // il cerchio dell'inseguimento gira solo mentre una sfera è catturata
-                if (hover.sphere) chaseAngle += dt * CHASE_SPEED * Math.PI * 2
+                // il cerchio dell'inseguimento gira solo mentre una sfera è catturata,
+                // sempre più veloce (fino a CHASE_MAX_SPEED, vedi chaseSpeedAt)
+                if (hover.sphere) {
+                    chaseTime += Math.min(dt, 0.1)
+                    chaseSpeed = chaseSpeedAt(chaseTime)
+                    chaseAngle += dt * chaseSpeed * Math.PI * 2
+                }
                 // passaggio della sfera scelta verso il centro (o di ritorno)
                 const step = Math.min(dt, 0.1) / SELECT_DURATION
                 progress = selectTarget ? Math.min(progress + step, 1) : Math.max(progress - step, 0)
@@ -493,6 +507,7 @@ export default function AppBackground() {
         // pulizia allo smontaggio: ferma il ciclo e libera le risorse della GPU
         return () => {
             cancelAnimationFrame(rafId)
+            document.documentElement.style.cursor = ""
             window.removeEventListener("resize", resize)
             window.removeEventListener("pointermove", onPointerMove)
             document.documentElement.removeEventListener("pointerleave", onPointerLeave)

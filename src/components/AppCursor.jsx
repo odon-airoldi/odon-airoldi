@@ -143,6 +143,9 @@ export default function AppCursor() {
         const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
         let scale = 1
+        // durante l'inseguimento: distanza dal punto esatto sul cerchio, che si
+        // riduce a zero (così ad alta velocità la sfera non taglia verso l'interno)
+        let offset = null
         let frame = 0
         let last = performance.now()
 
@@ -168,10 +171,23 @@ export default function AppCursor() {
                 speed = FOLLOW * MAGNET_BOOST
             }
 
-            if (target) {
-                const k = reduceMotion ? 1 : 1 - Math.exp(-speed * dt)
+            const k = reduceMotion ? 1 : 1 - Math.exp(-speed * dt)
+            if (hit) {
+                // inseguimento: la sfera sta sul cerchio, nello stesso punto calcolato
+                // per la bianca; all'inizio parte da dove si trovava e lo raggiunge
+                // riducendo la distanza, non inseguendo un punto che gira (che con la
+                // rotazione veloce la terrebbe su un cerchio più stretto)
+                if (!offset) offset = { x: pos.x - target.x, y: pos.y - target.y }
+                offset.x -= offset.x * k
+                offset.y -= offset.y * k
+                pos.x = target.x + offset.x
+                pos.y = target.y + offset.y
+            } else if (target) {
+                offset = null
                 pos.x += (target.x - pos.x) * k
                 pos.y += (target.y - pos.y) * k
+            } else {
+                offset = null
             }
             // catturato: grande uguale alla sfera bianca (il suo raggio, che con la
             // prospettiva cambia con la profondità, ridotto come lei di CHASE_SCALE)

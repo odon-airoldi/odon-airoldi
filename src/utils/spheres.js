@@ -37,6 +37,16 @@ export const hover = { sphere: null, angle: 0, radius: 0 }
 export const CHASE_SCALE = 0.5
 export const CHASE_RADIUS = 0.5
 export const CHASE_SPEED = 0.4
+// finché la sfera resta catturata la rotazione accelera fino a una velocità massima
+// in CHASE_RAMP secondi, non in modo lineare: parte piano, accelera e rallenta
+// l'aumento vicino al massimo (ease in-out cubica)
+export const CHASE_RAMP = 5
+export const CHASE_MAX_SPEED = 1.2
+export function chaseSpeedAt(seconds) {
+    const k = Math.min(seconds / CHASE_RAMP, 1)
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
+    return CHASE_SPEED + (CHASE_MAX_SPEED - CHASE_SPEED) * e
+}
 
 // calamita: quando il puntatore arriva a questa distanza dal bordo di una sfera
 // piccola (in raggi della sfera), la sfera lo "cattura": il puntatore viola la
