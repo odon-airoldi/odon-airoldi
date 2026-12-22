@@ -80,11 +80,11 @@ export function lightDir() {
 }
 
 // opacità secondo la profondità: piena per tutta la metà davanti, cala man mano che
-// si va oltre la metà posteriore (z < 0), fino al 20% dietro
+// si va oltre la metà posteriore (z < 0), fino al 10% dietro
 function depthFade(z) {
     const k = Math.min(Math.max((z + 0.7) / 0.7, 0), 1)
     const s = k * k * (3 - 2 * k) // smoothstep
-    return 0.2 + (1 - 0.2) * s
+    return 0.1 + (1 - 0.1) * s
 }
 
 // posizione delle sfere piccole intorno al centro (cx, cy) in pixel CSS.

@@ -54,6 +54,9 @@ uniform float uSelFade;
 // livello: 0 = fondo, sfera grande e sfere dietro al logo (opaco);
 // 1 = sfere davanti al logo, su un canvas trasparente sopra l'header
 uniform float uLayer;
+// raggio della sfera grande a riposo (pixel reali): misura di riferimento per il
+// contrasto, che cresce con la dimensione della sfera
+uniform float uBigR;
 varying vec2 vUv;
 
 // numero pseudo-casuale da 0 a 1, sempre uguale per lo stesso punto
@@ -66,16 +69,33 @@ float hash(vec2 p) {
 #define CONTRAST_FROM 0.35
 // colore del lato in ombra delle sfere piccole: il loro colore scurito (0 = nero, 1 = pieno)
 #define SHADOW_DARK 0.7
+// contrasto proporzionato alla dimensione: più la sfera è grande (fino al raggio
+// della grande, uBigR), più la luce comincia tardi e l'ombra è scura.
+// Valori alla dimensione della grande:
+#define BIG_CONTRAST_FROM 0.5
+#define BIG_SHADOW_DARK 0.45
+// luminosità del lato in luce, proporzionata alla dimensione come il contrasto:
+// da SMALL_BRIGHT (sfera minuscola) a BIG_BRIGHT (dimensione della grande)
+#define SMALL_BRIGHT 0.7
+#define BIG_BRIGHT 0.25
+// bordo sfumato (da dove parte la sfumatura, frazione del raggio), proporzionato
+// alla dimensione: più largo sulle piccole, perché su un raggio piccolo la stessa
+// proporzione sarebbe di pochi pixel e sembrerebbe netta
+#define SMALL_SOFT 0.4
+#define BIG_SOFT 0.7
+float softOf(float r) {
+    return mix(SMALL_SOFT, BIG_SOFT, clamp(r / uBigR, 0.0, 1.0));
+}
 
 // sfera morbida: ombreggiata come una sfera vera da un punto luce, col bordo sfumato
 // (nessun contorno netto); il lato in ombra si dissolve nel fondo o resta visibile (shade).
 // c = centro e r = raggio in pixel reali, light = direzione verso la luce,
-// core = colore della sfera, bright = quanto il lato in luce va verso il bianco,
-// amount = presenza (0 = invisibile), soft = da dove parte la sfumatura del bordo
-// (frazione del raggio: più basso = più sfumata), shade = quanto il lato in ombra
+// core = colore della sfera,
+// amount = presenza (0 = invisibile), shade = quanto il lato in ombra
 // resta visibile (0 = si scioglie nel fondo, 1 = colore della sfera scurito)
-vec3 sphere(vec3 bg, vec2 p, vec2 c, float r, vec3 light, vec3 core, float bright, float amount, float soft, float shade) {
+vec3 sphere(vec3 bg, vec2 p, vec2 c, float r, vec3 light, vec3 core, float amount, float shade) {
     if (r <= 0.0) return bg;   // sfera assente (es. disegnata nell'altro livello)
+    float contrast = clamp(r / uBigR, 0.0, 1.0);
     vec2 d = (p - c) / r;   // 1 = bordo della sfera
     float n = length(d);
 
@@ -85,24 +105,19 @@ vec3 sphere(vec3 bg, vec2 p, vec2 c, float r, vec3 light, vec3 core, float brigh
     float m = min(n, 1.0);
     vec3 N = vec3(d, sqrt(1.0 - m * m));
     float s = dot(N, light) * 0.5 + 0.5;
-    vec3 lit = mix(core, vec3(1.0), bright);
+    vec3 lit = mix(core, vec3(1.0), mix(SMALL_BRIGHT, BIG_BRIGHT, contrast));
     // contrasto: la metà poco illuminata (s < CONTRAST_FROM) resta tutta in ombra, il
     // passaggio verso la luce è più corto e la parte più vicina alla luce più chiara
     // ombra: con shade = 0 si scioglie nel fondo, con shade = 1 è il colore della sfera
     // scurito, così anche il lato in ombra si vede e la sfera tiene la sua forma
-    vec3 dark = mix(bg, core * SHADOW_DARK, shade);
-    vec3 body = mix(dark, lit, pow(smoothstep(CONTRAST_FROM, 1.0, s), 1.4));
+    vec3 dark = mix(bg, core * mix(SHADOW_DARK, BIG_SHADOW_DARK, contrast), shade);
+    vec3 body = mix(dark, lit, pow(smoothstep(mix(CONTRAST_FROM, BIG_CONTRAST_FROM, contrast), 1.0, s), 1.4));
 
-    // bordo sfumato: il disco svanisce da soft fino al bordo
-    float edge = smoothstep(1.0, soft, n);
+    // bordo sfumato: il disco svanisce da softOf(r) fino al bordo
+    float edge = smoothstep(1.0, softOf(r), n);
     return mix(bg, body, edge * amount);
 }
 
-// sfumatura del bordo delle sfere piccole: più larga che sulla grande (0.7), perché
-// su un raggio piccolo la stessa proporzione sarebbe di pochi pixel e sembrerebbe netta
-#define SMALL_SOFT 0.4
-// luminosità del lato in luce delle sfere piccole
-#define SMALL_BRIGHT 0.7
 
 void main() {
     vec2 p = vUv * uRes;
@@ -117,26 +132,36 @@ void main() {
     float moving = (hash(px + uFrame) + hash(cell + uFrame * 1.7)) * 0.5 - 0.5;
     float grain = still * 0.08 + moving * 0.07;
 
-    // livello davanti: solo le sfere piccole, su fondo trasparente. Colore premoltiplicato
+    // livello davanti: le sfere piccole davanti al logo (e la scelta, se è davanti),
+    // su fondo trasparente. Colore premoltiplicato
     // (partendo dal nero, sphere() dà già colore × copertura) e copertura accumulata
     if (uLayer > 0.5) {
         vec3 acc = vec3(0.0);
         float alpha = 0.0;
         for (int i = 0; i < SMALL_COUNT; i++) {
-            acc = sphere(acc, p, uSmall[i].xy, uSmall[i].z, uLight, uCore, SMALL_BRIGHT, uSmall[i].w, SMALL_SOFT, 1.0);
-            float a = uSmall[i].z > 0.0 ? smoothstep(1.0, SMALL_SOFT, length(p - uSmall[i].xy) / uSmall[i].z) * uSmall[i].w : 0.0;
+            acc = sphere(acc, p, uSmall[i].xy, uSmall[i].z, uLight, uCore, uSmall[i].w, 1.0);
+            float a = uSmall[i].z > 0.0 ? smoothstep(1.0, softOf(uSmall[i].z), length(p - uSmall[i].xy) / uSmall[i].z) * uSmall[i].w : 0.0;
+            alpha = alpha * (1.0 - a) + a;
+        }
+        // sfera scelta, come nel livello dietro (vedi sotto)
+        if (uSel.z > 0.0) {
+            float t = uSel.w;
+            float amount = mix(uSelFade, 1.0, t);
+            acc = sphere(acc, p, uSel.xy, uSel.z, uLight, uCore, amount, 1.0);
+            float a = smoothstep(1.0, softOf(uSel.z), length(p - uSel.xy) / uSel.z) * amount;
             alpha = alpha * (1.0 - a) + a;
         }
         gl_FragColor = vec4(acc + grain * alpha, alpha);
         return;
     }
 
-    // sfera grande dietro al logo
-    vec3 col = sphere(uBg, p, uCenter, uRadius, uLight, uCore, 0.25, uBigAmount, 0.7, 0.0);
+    // sfera grande dietro al logo: stesso aspetto della sfera scelta a fine zoom
+    // (lato in ombra visibile, shade 1)
+    vec3 col = sphere(uBg, p, uCenter, uRadius, uLight, uCore, uBigAmount, 1.0);
 
     // sfere piccole sugli anelli intorno alla sfera grande
     for (int i = 0; i < SMALL_COUNT; i++) {
-        col = sphere(col, p, uSmall[i].xy, uSmall[i].z, uLight, uCore, SMALL_BRIGHT, uSmall[i].w, SMALL_SOFT, 1.0);
+        col = sphere(col, p, uSmall[i].xy, uSmall[i].z, uLight, uCore, uSmall[i].w, 1.0);
     }
 
     // sfera scelta col clic, davanti a tutte: passa dall'aspetto delle piccole a
@@ -144,7 +169,7 @@ void main() {
     // visibile come sulle piccole (shade 1), così non si perde nella sfera grande dietro
     if (uSel.z > 0.0) {
         float t = uSel.w;
-        col = sphere(col, p, uSel.xy, uSel.z, uLight, uCore, mix(SMALL_BRIGHT, 0.25, t), mix(uSelFade, 1.0, t), mix(SMALL_SOFT, 0.7, t), 1.0);
+        col = sphere(col, p, uSel.xy, uSel.z, uLight, uCore, mix(uSelFade, 1.0, t), 1.0);
     }
 
     gl_FragColor = vec4(col + grain, 1.0);
@@ -248,6 +273,7 @@ export default function AppBackground() {
         // stessa uniform su tutti e due i livelli
         const setAll = (method, name, ...args) => layers.forEach(({ gl, u }) => gl[method](u(name), ...args))
 
+
         // dati delle sfere piccole per ogni livello: una sfera sta in uno solo dei due
         // (nell'altro ha raggio 0)
         const smallBack = new Float32Array(SMALL_COUNT * 4)
@@ -342,28 +368,29 @@ export default function AppBackground() {
 
             gl.uniform2f(u("uCenter"), zoomX(cx) * dpr, (h - zoomY(cy)) * dpr)
             gl.uniform1f(u("uRadius"), R * grow * dpr)
+            setAll("uniform1f", "uBigR", R * dpr)
             gl.uniform1f(u("uBigAmount"), 1)
 
-            gl.uniform4f(u("uSel"), 0, 0, 0, 0)
+            // sfera scelta: sempre nel livello davanti, così il logo (fermo al centro)
+            // finisce sotto di lei e viene nascosto
+            setAll("uniform4f", "uSel", 0, 0, 0, 0)
             if (sel) {
-                // la scelta sta dietro al logo: alla fine diventa la sfera grande
-                gl.uniform4f(u("uSel"), fx * dpr, (h - fy) * dpr, selR * dpr, e)
-                gl.uniform1f(u("uSelFade"), sel.fade)
+                const layer = front ?? back
+                layer.gl.uniform4f(layer.u("uSel"), fx * dpr, (h - fy) * dpr, selR * dpr, e)
+                layer.gl.uniform1f(layer.u("uSelFade"), sel.fade)
             }
             smallBack.fill(0)
             smallFront.fill(0)
             spheres.forEach((sphere, i) => {
                 if (selected?.id === i) return
-                // metà davanti dell'orbita: sopra al logo; dietro (o con una sfera
-                // scelta) sotto al logo
-                const inFront = front && !selected && sphere.z >= 0
+                // metà davanti dell'orbita: sopra al logo, anche durante lo zoom;
+                // metà dietro: sotto al logo
+                const inFront = front && sphere.z >= 0
                 ;(inFront ? smallFront : smallBack).set([zoomX(sphere.x) * dpr, (h - zoomY(sphere.y)) * dpr, sphere.r * grow * dpr, sphere.fade], i * 4)
             })
             gl.uniform4fv(u("uSmall"), smallBack)
             if (front) front.gl.uniform4fv(front.u("uSmall"), smallFront)
 
-            // il logo svanisce mentre la sfera scelta cresce e ricompare quando torna indietro
-            if (logo) logo.style.opacity = (1 - e).toFixed(3)
 
             // lista della voce scelta: il bordo sinistro al centro della sfera, centrata in verticale
             const panel = panelRef.current
