@@ -120,14 +120,8 @@ export default function AppHeader() {
         } catch { }
     }
 
-    // box delle geometrie: alto --geo-box, fino alla metà man mano che --squash va
-    // da 0 a 1. È un container (size): le barre verticali sono larghe 25cqh, 1/4
-    // dell'altezza come le orizzontali (h-1/4), così lo spessore resta uguale in
-    // tutte le direzioni anche da schiacciate
     // menu nascosto per ora: true per mostrarlo di nuovo
     const showMenu = false
-
-    const geoBoxClass = "relative [container-type:size] h-[calc(var(--geo-box)*(1-var(--squash)/2))]"
 
     // le parole .word-reveal (dentro i genitori .alive) sono animate da AppLayout, insieme a quelle
     // della pagina, così partono tutte in un'unica successione
@@ -153,9 +147,10 @@ export default function AppHeader() {
                 menu agganciato), poi trasparente */}
             <div ref={geoRef} className="sticky top-0 z-10 h-(--geo-height)">
                 <div className="grid grid-cols-3 gap-2 p-2">
-                    {/* logo centrale, ridotto a metà con scale-50. id="logo": AppBackground ci centra la sfera dello sfondo */}
-                    <div id="logo" className="relative col-start-2">
-                        <div className={`${geoBoxClass} scale-50`}>
+                    {/* logo centrale, grande in proporzione alla sfera dello sfondo (--logo-width in
+                        App.css) e centrato nella sua cella. id="logo": AppBackground ci centra la sfera */}
+                    <div id="logo" className="relative col-start-2 h-(--geo-box) flex items-center justify-center">
+                        <div className="relative [container-type:size] w-(--logo-width) h-[calc(var(--logo-width)/4*(1-var(--squash)/2))]">
                             <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-0 top-1/4"></div>
                             <div className="bg-zinc-200 absolute h-1/4 w-[25cqh] left-0 top-1/2"></div>
                             <div className="bg-zinc-200 absolute h-1/4 w-4/16 left-0 top-3/4"></div>

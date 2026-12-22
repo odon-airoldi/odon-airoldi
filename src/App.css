@@ -8,6 +8,11 @@
     --geo-box: calc((100vw - 2rem) / 12);
     --geo-height: calc(var(--geo-box) + 1rem);
     --squash: 0;
+    /* logo proporzionato alla sfera grande dello sfondo: --sphere-radius è il suo
+       raggio (uguale a SPHERE_RADIUS in utils/spheres.js: 42% del lato corto), il logo
+       è largo il 70% del raggio e alto un quarto della larghezza (4:1) */
+    --sphere-radius: 42vmin;
+    --logo-width: calc(var(--sphere-radius) * 0.7);
 }
 
 .font-zalando {

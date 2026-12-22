@@ -8,7 +8,7 @@ export const SPHERE_RADIUS = 0.42
 // sfere piccole: una per voce, raggio rispetto alla sfera grande, secondi per un giro
 // (ognuna ha poi la sua velocità, un po' diversa)
 export const SMALL_LABELS = ["Core stack", "Selected works", "Education", "Experience", "Contact"]
-export const SMALL_SIZE = 0.11
+export const SMALL_SIZE = 0.13
 // due sfere gemelle per voce, sullo stesso anello in posizioni opposte: quando una è
 // dietro (e non si può catturare), l'altra è davanti
 export const SMALL_COUNT = SMALL_LABELS.length * 2
@@ -51,7 +51,7 @@ export function chaseSpeedAt(seconds) {
 // calamita: quando il puntatore arriva a questa distanza dal bordo di una sfera
 // piccola (in raggi della sfera), la sfera lo "cattura": il puntatore viola la
 // raggiunge e le gira intorno, lei diventa viola, si ferma e mostra la sua voce
-export const MAGNET_RANGE = 2
+export const MAGNET_RANGE = 1
 
 // sfera catturata dal puntatore (x, y in pixel CSS): la più vicina tra quelle nella
 // metà davanti (dietro sono quasi trasparenti) entro MAGNET_RANGE, altrimenti null
@@ -110,19 +110,25 @@ function depthFade(z) {
 // dietro) e opacità fade.
 // Per ogni voce le due gemelle: stesso anello e stesso orologio (times ha un valore
 // per voce), mezzo giro di distanza. id = posizione nella lista (voce * 2 + gemella),
-// index = numero della voce
-export function smallSpheres(times, cx, cy, R) {
+// index = numero della voce.
+// rotation = rotazione data trascinando col mouse: yaw intorno all'asse verticale,
+// pitch che si aggiunge all'inclinazione della vista (radianti)
+export function smallSpheres(times, cx, cy, R, rotation = { yaw: 0, pitch: 0 }) {
+    const view = VIEW + rotation.pitch
     const count = SMALL_LABELS.length
     return SMALL_LABELS.flatMap((label, i) => [0, 1].map((twin) => {
         const speed = 1 + i * 0.17
         const a = times[i] / SMALL_PERIOD * Math.PI * 2 * speed + i * 2.4 + twin * Math.PI
         const lat = (i - (count - 1) / 2) * RING_GAP
-        // punto sull'anello (y verso l'alto), poi la vista dall'alto
-        const vx = Math.cos(lat) * Math.cos(a)
+        // punto sull'anello (y verso l'alto), girato intorno all'asse verticale (yaw),
+        // poi la vista dall'alto (inclinazione + pitch)
+        const rx = Math.cos(lat) * Math.cos(a)
         const vy = Math.sin(lat)
-        const vz = Math.cos(lat) * Math.sin(a)
-        const y = vy * Math.cos(VIEW) - vz * Math.sin(VIEW)
-        const z = vy * Math.sin(VIEW) + vz * Math.cos(VIEW)
+        const rz = Math.cos(lat) * Math.sin(a)
+        const vx = rx * Math.cos(rotation.yaw) - rz * Math.sin(rotation.yaw)
+        const vz = rx * Math.sin(rotation.yaw) + rz * Math.cos(rotation.yaw)
+        const y = vy * Math.cos(view) - vz * Math.sin(view)
+        const z = vy * Math.sin(view) + vz * Math.cos(view)
         // prospettiva vera: posizione e grandezza divise per la distanza dall'occhio.
         // La posizione è normalizzata su z = 0 (ai lati le sfere toccano il bordo della
         // grande), il raggio su z = 1 (davanti grandi come SMALL_SIZE)

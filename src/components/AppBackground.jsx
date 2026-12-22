@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import AppList from "./AppList"
 import { revealIn } from "../utils/gsap"
 import { useAppContext } from "../contexts/AppContext"
-import { CHASE_RADIUS, CHASE_SCALE, CHASE_SPEED, SMALL_COUNT, SMALL_LABELS, bigRadius, capturedSphere, chaseSpeedAt, hover, lightDir, smallSpheres } from "../utils/spheres"
+import { CHASE_RADIUS, CHASE_SCALE, CHASE_SPEED, MAGNET_RANGE, SMALL_COUNT, SMALL_LABELS, bigRadius, capturedSphere, chaseSpeedAt, hover, lightDir, smallSpheres } from "../utils/spheres"
 
 // sfondo grigio con grana da pellicola e una grande sfera sfumata dietro al logo,
 // disegnato in WebGL su un canvas fisso dietro alla pagina (ispirato a skylrk.com).
@@ -57,6 +57,11 @@ uniform float uLayer;
 // raggio della sfera grande a riposo (pixel reali): misura di riferimento per il
 // contrasto, che cresce con la dimensione della sfera
 uniform float uBigR;
+// solo sul touch: alone viola intorno alle sfere selezionabili, grande quanto la
+// loro area sensibile. uRing = 1 per mostrarlo
+uniform float uRing;
+uniform float uTime;   // secondi, per la pulsazione dell'alone
+uniform vec3 uRingColor;
 varying vec2 vUv;
 
 // numero pseudo-casuale da 0 a 1, sempre uguale per lo stesso punto
@@ -83,6 +88,29 @@ float hash(vec2 p) {
 // proporzione sarebbe di pochi pixel e sembrerebbe netta
 #define SMALL_SOFT 0.4
 #define BIG_SOFT 0.7
+// alone intorno a una sfera piccola s (x, y, raggio, opacità), solo per le
+// selezionabili (opacità >= 0.5): un invito al tap che pulsa. Parte grande come la
+// sfera e si allarga in modo continuo fino all'area sensibile (raggio × (1 +
+// MAGNET_RANGE)); arrivando lì svanisce e riparte. Ogni sfera ha la sua fase (seed).
+// Contorno netto (1 pixel di antialias), verso l'interno sfuma subito e cala fino a
+// 0 sul bordo della sfera (a metà strada vale il 2%: 0.5^5.64 = 0.02)
+#define RING_PERIOD 1.8
+float ring(vec2 p, vec4 s, float seed) {
+    if (uRing < 0.5 || s.z <= 0.0 || s.w < 0.5) return 0.0;
+    float t = fract(uTime / RING_PERIOD + seed * 0.37);
+    // si allarga rallentando verso la fine (ease out)
+    float grow = 1.0 - (1.0 - t) * (1.0 - t);
+    float outer = mix(s.z, s.z * ${(1 + MAGNET_RANGE).toFixed(2)}, grow);
+    float d = length(p - s.xy);
+    float k = clamp((d - s.z) / max(outer - s.z, 0.001), 0.0, 1.0);
+    float inner = pow(k, 5.64);
+    float edge = 1.0 - smoothstep(outer - 1.0, outer, d);
+    // svanisce nell'ultimo tratto, prima di ripartire
+    float fade = 1.0 - smoothstep(0.6, 1.0, t);
+    // andando dietro scompare piano: piena con opacità 1, a 0 quando la sfera smette
+    // di essere selezionabile (opacità 0.5)
+    return inner * edge * fade * smoothstep(0.5, 1.0, s.w);
+}
 float softOf(float r) {
     return mix(SMALL_SOFT, BIG_SOFT, clamp(r / uBigR, 0.0, 1.0));
 }
@@ -142,6 +170,9 @@ void main() {
             acc = sphere(acc, p, uSmall[i].xy, uSmall[i].z, uLight, uCore, uSmall[i].w, 1.0);
             float a = uSmall[i].z > 0.0 ? smoothstep(1.0, softOf(uSmall[i].z), length(p - uSmall[i].xy) / uSmall[i].z) * uSmall[i].w : 0.0;
             alpha = alpha * (1.0 - a) + a;
+            float rc = ring(p, uSmall[i], float(i));
+            acc = mix(acc, uRingColor, rc);
+            alpha = alpha * (1.0 - rc) + rc;
         }
         // sfera scelta, come nel livello dietro (vedi sotto)
         if (uSel.z > 0.0) {
@@ -162,6 +193,7 @@ void main() {
     // sfere piccole sugli anelli intorno alla sfera grande
     for (int i = 0; i < SMALL_COUNT; i++) {
         col = sphere(col, p, uSmall[i].xy, uSmall[i].z, uLight, uCore, uSmall[i].w, 1.0);
+        col = mix(col, uRingColor, ring(p, uSmall[i], float(i)));
     }
 
     // sfera scelta col clic, davanti a tutte: passa dall'aspetto delle piccole a
@@ -184,6 +216,16 @@ const CONTACTS = [
 
 // ritardo della voce che segue il puntatore: più basso = più in ritardo
 const LABEL_FOLLOW = 4
+
+// rotazione trascinando: radianti per pixel e inclinazione massima in più o in meno
+const DRAG_SPEED = 0.006
+const DRAG_PITCH = 1.2
+// inerzia: quanto in fretta rallenta dopo aver lasciato il mouse (più alto = si ferma prima)
+const DRAG_FRICTION = 2
+
+// alone intorno alle sfere selezionabili sul touch: viola come il puntatore su
+// desktop (violet-600, AppCursor)
+const RING_COLOR = [124 / 255, 58 / 255, 237 / 255]
 
 // fotogrammi al secondo della grana: bassi come una pellicola, e meno lavoro per la GPU
 const FPS = 24
@@ -258,6 +300,7 @@ export default function AppBackground() {
             gl.uniform1f(u("uLayer"), layer)
             gl.uniform3f(u("uBg"), ...BG)
             gl.uniform3f(u("uCore"), ...SPHERE)
+            gl.uniform3f(u("uRingColor"), ...RING_COLOR)
 
             const dispose = () => {
                 gl.deleteBuffer(buffer)
@@ -273,6 +316,10 @@ export default function AppBackground() {
         // il livello davanti è facoltativo: senza, tutte le sfere restano dietro al logo
         const front = createLayer(frontRef.current, 1)
         const layers = front ? [back, front] : [back]
+        // touch: niente mouse (stesso controllo di AppCursor)
+        const touch = !window.matchMedia("(pointer: fine)").matches
+        // posizioni delle sfere dell'ultimo disegno: servono a trovare quella toccata
+        let lastOrbit = null
         // stessa uniform su tutti e due i livelli
         const setAll = (method, name, ...args) => layers.forEach(({ gl, u }) => gl[method](u(name), ...args))
 
@@ -308,10 +355,52 @@ export default function AppBackground() {
 
         // posizione del puntatore (pixel CSS), null quando è fuori dalla finestra
         let pointer = null
-        const onPointerMove = (e) => { pointer = { x: e.clientX, y: e.clientY } }
+        // solo il mouse: col dito non c'è un "sopra", la sfera si sceglie toccandola
+        // (vedi onClick); altrimenti dopo un tocco resterebbe catturata
+        const onPointerMove = (e) => { if (e.pointerType === "mouse") pointer = { x: e.clientX, y: e.clientY } }
         const onPointerLeave = () => { pointer = null }
         window.addEventListener("pointermove", onPointerMove)
         document.documentElement.addEventListener("pointerleave", onPointerLeave)
+
+        // trascinando col mouse fuori dalle aree delle sfere (e senza una sfera scelta)
+        // si ruota tutto il sistema di sfere: in orizzontale intorno all'asse verticale,
+        // in verticale cambia l'inclinazione (limitata, per non capovolgerlo)
+        const rotation = { yaw: 0, pitch: 0 }
+        // velocità della rotazione (radianti al secondo): misurata mentre si trascina,
+        // quando si lascia il mouse il sistema continua a girare e rallenta (inerzia)
+        const spin = { yaw: 0, pitch: 0 }
+        const clampPitch = (pitch) => Math.min(Math.max(pitch, -DRAG_PITCH), DRAG_PITCH)
+        let drag = null
+        const onPointerDown = (e) => {
+            if (e.button !== 0 || selected || hover.sphere) return
+            if (panelRef.current?.contains(e.target)) return
+            drag = { x: e.clientX, y: e.clientY, t: e.timeStamp }
+            spin.yaw = spin.pitch = 0
+            document.documentElement.style.userSelect = "none"
+            document.documentElement.style.cursor = "grabbing"
+        }
+        const onDragMove = (e) => {
+            if (!drag) return
+            const dYaw = -(e.clientX - drag.x) * DRAG_SPEED
+            const dPitch = (e.clientY - drag.y) * DRAG_SPEED
+            rotation.yaw += dYaw
+            rotation.pitch = clampPitch(rotation.pitch + dPitch)
+            // velocità di questo movimento, mediata con la precedente (meno scatti)
+            const dt = Math.max((e.timeStamp - drag.t) / 1000, 0.001)
+            spin.yaw += (dYaw / dt - spin.yaw) * 0.5
+            spin.pitch += (dPitch / dt - spin.pitch) * 0.5
+            drag = { x: e.clientX, y: e.clientY, t: e.timeStamp }
+        }
+        const onPointerUp = () => {
+            if (!drag) return
+            drag = null
+            document.documentElement.style.userSelect = ""
+            document.documentElement.style.cursor = ""
+        }
+        window.addEventListener("pointerdown", onPointerDown)
+        window.addEventListener("pointermove", onDragMove)
+        window.addEventListener("pointerup", onPointerUp)
+        window.addEventListener("pointercancel", onPointerUp)
 
         // clic su una sfera catturata: la sceglie; clic ovunque (o Esc) con una sfera
         // scelta: torna indietro
@@ -319,9 +408,14 @@ export default function AppBackground() {
             // i clic dentro la lista (es. aprire un lavoro) non chiudono la sfera
             if (panelRef.current?.contains(e.target)) return
             if (selected && selectTarget === 1) selectTarget = 0
-            else if (!selected && hover.sphere) {
-                selected = { id: hover.sphere.id, index: hover.sphere.index }
-                selectTarget = 1
+            else if (!selected) {
+                // col mouse la sfera catturata; sul touch quella toccata (dentro la sua
+                // area sensibile, la stessa dell'alone viola)
+                const tapped = hover.sphere || (touch && lastOrbit && capturedSphere({ x: e.clientX, y: e.clientY }, lastOrbit))
+                if (tapped) {
+                    selected = { id: tapped.id, index: tapped.index }
+                    selectTarget = 1
+                }
             }
         }
         const onKeyDown = (e) => { if (e.key === "Escape" && selected) selectTarget = 0 }
@@ -349,7 +443,8 @@ export default function AppBackground() {
             // dell'inseguimento e si rimpicciolisce, in proporzione a tints
             // orbit = posizioni sulle orbite, senza inseguimento: servono alla cattura e
             // ad AppCursor, che gira intorno al punto in cui la sfera si è fermata
-            const orbit = smallSpheres(sphereTimes, cx, cy, R)
+            const orbit = smallSpheres(sphereTimes, cx, cy, R, rotation)
+            lastOrbit = orbit
             const spheres = orbit.map((sphere, i) => {
                 const t = tints[i]
                 return {
@@ -376,6 +471,8 @@ export default function AppBackground() {
             gl.uniform2f(u("uCenter"), zoomX(cx) * dpr, (h - zoomY(cy)) * dpr)
             gl.uniform1f(u("uRadius"), R * grow * dpr)
             setAll("uniform1f", "uBigR", R * dpr)
+            // cerchi solo sul touch (niente puntatore preciso) e non durante lo zoom
+            setAll("uniform1f", "uRing", touch && !selected ? 1 : 0)
             gl.uniform1f(u("uBigAmount"), 1)
 
             // sfera scelta: sempre nel livello davanti, così il logo (fermo al centro)
@@ -408,6 +505,7 @@ export default function AppBackground() {
             }
 
             setAll("uniform1f", "uFrame", frame)
+            setAll("uniform1f", "uTime", time)
             layers.forEach(({ gl }) => gl.drawArrays(gl.TRIANGLES, 0, 6))
 
             showLabel(orbit)
@@ -422,7 +520,7 @@ export default function AppBackground() {
         function showLabel(spheres) {
             const label = labelRef.current
             // con una sfera scelta niente cattura: il puntatore torna libero
-            const hit = !selected && pointer && capturedSphere(pointer, spheres, captured)
+            const hit = !selected && !drag && pointer && capturedSphere(pointer, spheres, captured)
             // appena catturata, la sfera parte dal lato opposto al puntatore, che arriva
             // dal suo lato: così l'inseguimento comincia senza scatti
             if (hit && hit.id !== captured) {
@@ -436,16 +534,29 @@ export default function AppBackground() {
             hover.angle = chaseAngle
             hover.radius = hit ? hit.r * CHASE_RADIUS : 0
             // sfera catturata = cliccabile: cursore a manina
-            document.documentElement.style.cursor = hit ? "pointer" : ""
+            if (!drag) document.documentElement.style.cursor = hit ? "pointer" : ""
             // il contenitore sta all'opposto del puntatore; il testo dentro compare dal buio
-            // (da trasparente e scuro a pieno)
+            // (da trasparente e scuro a pieno) e se ne va solo sfumando, senza scurirsi.
+            // Compare solo quando le due sfere hanno finito di rimpicciolirsi
             const text = label.firstElementChild
-            if (hit) {
-                if (text.textContent !== hit.label) text.textContent = hit.label
+            const visible = hit && tints[hit.id] > 0.95
+            if (visible) {
+                // testo e posizione cambiano solo qui: finché non deve ricomparire, la
+                // scritta precedente finisce di sfumare dove si trovava
+                if (!labelPos) {
+                    text.textContent = hit.label
+                    // riparte dal buio: scura e trasparente senza passaggio, poi si
+                    // legge lo stile così il cambio sotto diventa un'animazione
+                    text.style.transition = "none"
+                    text.style.opacity = 0
+                    text.style.filter = ""
+                    void text.offsetWidth
+                    text.style.transition = ""
+                }
                 // segue il puntatore dalla parte opposta: il suo riflesso rispetto al centro
-                // della sfera, dentro l'area della calamita. Centrata su quel punto
+                // della sfera, dentro l'area della calamita. Centrata su quel punto.
                 // Ci arriva in ritardo: recupera una parte della distanza a ogni fotogramma
-                // (la stessa al secondo a 60 o 120 fps); appena catturata parte già lì
+                // (la stessa al secondo a 60 o 120 fps); appena comparsa parte già lì
                 const lx = 2 * hit.x - pointer.x
                 const ly = 2 * hit.y - pointer.y
                 const now = performance.now()
@@ -455,13 +566,11 @@ export default function AppBackground() {
                 labelPos.y += (ly - labelPos.y) * k
                 labelTime = now
                 label.style.transform = `translate(${labelPos.x.toFixed(1)}px, ${labelPos.y.toFixed(1)}px) translate(-50%, -50%)`
-                // compare solo quando le due sfere hanno finito di rimpicciolirsi
-                const shrunk = tints[hit.id] > 0.95
-                text.style.opacity = shrunk ? 1 : 0
-                text.style.filter = shrunk ? "brightness(1)" : ""
+                text.style.opacity = 1
+                text.style.filter = "brightness(1)"
             } else {
+                // esce solo con l'opacità: la luminosità resta piena
                 text.style.opacity = 0
-                text.style.filter = ""
                 labelPos = null
             }
         }
@@ -507,6 +616,16 @@ export default function AppBackground() {
                     chaseSpeed = chaseSpeedAt(chaseTime)
                     chaseAngle += dt * chaseSpeed * Math.PI * 2
                 }
+                // inerzia: lasciato il mouse il sistema continua a girare e rallenta;
+                // mentre si trascina fermo la velocità si spegne in fretta, così
+                // fermarsi prima di lasciare non dà la spinta
+                const friction = Math.exp(-(drag ? 12 : DRAG_FRICTION) * Math.min(dt, 0.1))
+                spin.yaw *= friction
+                spin.pitch *= friction
+                if (!drag) {
+                    rotation.yaw += spin.yaw * Math.min(dt, 0.1)
+                    rotation.pitch = clampPitch(rotation.pitch + spin.pitch * Math.min(dt, 0.1))
+                }
                 // passaggio della sfera scelta verso il centro (o di ritorno)
                 const step = Math.min(dt, 0.1) / SELECT_DURATION
                 progress = selectTarget ? Math.min(progress + step, 1) : Math.max(progress - step, 0)
@@ -539,6 +658,11 @@ export default function AppBackground() {
             window.removeEventListener("pointermove", onPointerMove)
             document.documentElement.removeEventListener("pointerleave", onPointerLeave)
             window.removeEventListener("click", onClick)
+            window.removeEventListener("pointerdown", onPointerDown)
+            window.removeEventListener("pointermove", onDragMove)
+            window.removeEventListener("pointerup", onPointerUp)
+            window.removeEventListener("pointercancel", onPointerUp)
+            document.documentElement.style.userSelect = ""
             window.removeEventListener("keydown", onKeyDown)
             layers.forEach(({ dispose }) => dispose())
         }
