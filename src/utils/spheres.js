@@ -55,7 +55,11 @@ export const MAGNET_RANGE = 2
 
 // sfera catturata dal puntatore (x, y in pixel CSS): la più vicina tra quelle nella
 // metà davanti (dietro sono quasi trasparenti) entro MAGNET_RANGE, altrimenti null
-export function capturedSphere(pointer, spheres) {
+// current = id della sfera già catturata: finché il puntatore resta nella sua area
+// resta lei, anche se passa vicino o sopra un'altra (niente salti avanti e indietro)
+export function capturedSphere(pointer, spheres, current = null) {
+    const held = current !== null && spheres[current]
+    if (held && Math.hypot(pointer.x - held.x, pointer.y - held.y) - held.r < held.r * MAGNET_RANGE) return held
     let best = null
     let bestDistance = Infinity
     spheres.forEach((sphere) => {

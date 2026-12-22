@@ -182,6 +182,9 @@ const CONTACTS = [
     { label: "LinkedIn", text: "odon-airoldi", url: "https://www.linkedin.com/in/odon-airoldi/" },
 ]
 
+// ritardo della voce che segue il puntatore: più basso = più in ritardo
+const LABEL_FOLLOW = 4
+
 // fotogrammi al secondo della grana: bassi come una pellicola, e meno lavoro per la GPU
 const FPS = 24
 
@@ -410,12 +413,16 @@ export default function AppBackground() {
             showLabel(orbit)
         }
 
+        // posizione della voce (in ritardo sul punto da seguire) e ultimo aggiornamento
+        let labelPos = null
+        let labelTime = 0
+
         // voce: compare accanto alla sfera catturata dal puntatore (entro l'area della
         // calamita, vedi utils/spheres.js)
         function showLabel(spheres) {
             const label = labelRef.current
             // con una sfera scelta niente cattura: il puntatore torna libero
-            const hit = !selected && pointer && capturedSphere(pointer, spheres)
+            const hit = !selected && pointer && capturedSphere(pointer, spheres, captured)
             // appena catturata, la sfera parte dal lato opposto al puntatore, che arriva
             // dal suo lato: così l'inseguimento comincia senza scatti
             if (hit && hit.id !== captured) {
@@ -430,12 +437,32 @@ export default function AppBackground() {
             hover.radius = hit ? hit.r * CHASE_RADIUS : 0
             // sfera catturata = cliccabile: cursore a manina
             document.documentElement.style.cursor = hit ? "pointer" : ""
+            // il contenitore sta all'opposto del puntatore; il testo dentro compare dal buio
+            // (da trasparente e scuro a pieno)
+            const text = label.firstElementChild
             if (hit) {
-                if (label.textContent !== hit.label) label.textContent = hit.label
-                label.style.transform = `translate(${(hit.x + hit.r * 1.1).toFixed(1)}px, ${hit.y.toFixed(1)}px) translateY(-50%)`
-                label.style.opacity = 1
+                if (text.textContent !== hit.label) text.textContent = hit.label
+                // segue il puntatore dalla parte opposta: il suo riflesso rispetto al centro
+                // della sfera, dentro l'area della calamita. Centrata su quel punto
+                // Ci arriva in ritardo: recupera una parte della distanza a ogni fotogramma
+                // (la stessa al secondo a 60 o 120 fps); appena catturata parte già lì
+                const lx = 2 * hit.x - pointer.x
+                const ly = 2 * hit.y - pointer.y
+                const now = performance.now()
+                if (!labelPos) labelPos = { x: lx, y: ly }
+                const k = 1 - Math.exp(-LABEL_FOLLOW * Math.min((now - labelTime) / 1000, 0.1))
+                labelPos.x += (lx - labelPos.x) * k
+                labelPos.y += (ly - labelPos.y) * k
+                labelTime = now
+                label.style.transform = `translate(${labelPos.x.toFixed(1)}px, ${labelPos.y.toFixed(1)}px) translate(-50%, -50%)`
+                // compare solo quando le due sfere hanno finito di rimpicciolirsi
+                const shrunk = tints[hit.id] > 0.95
+                text.style.opacity = shrunk ? 1 : 0
+                text.style.filter = shrunk ? "brightness(1)" : ""
             } else {
-                label.style.opacity = 0
+                text.style.opacity = 0
+                text.style.filter = ""
+                labelPos = null
             }
         }
 
@@ -534,8 +561,10 @@ export default function AppBackground() {
             <div
                 ref={labelRef}
                 aria-hidden="true"
-                className="fixed left-0 top-0 z-20 pointer-events-none opacity-0 transition-opacity duration-300 whitespace-nowrap text-xs md:text-sm xl:text-base font-stretch-[125%] font-extralight leading-none tracking-wide uppercase"
-            />
+                className="fixed left-0 top-0 z-20 pointer-events-none whitespace-nowrap text-[10px] md:text-xs xl:text-sm font-extralight leading-none tracking-wide uppercase"
+            >
+                <span className="block opacity-0 brightness-0 font-stretch-[125%] transition-[opacity,filter] duration-700 ease-out" />
+            </div>
             {/* voce della sfera scelta con la sua lista: posizione e grandezza da draw().
                 Come nella pagina, i nomi dei gruppi (.reveal-shift) finiscono a sinistra della
                 lista con l'animazione (x: -100%) */}
